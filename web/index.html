@@ -1,0 +1,2822 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radiola — SDR для Linux</title>
+<style>
+  :root {
+    --bg: #0b1016;
+    --panel: #121a24;
+    --panel-2: #182331;
+    --border: #253447;
+    --text: #dbe7f3;
+    --muted: #8096ad;
+    --accent: #35b7ff;
+    --accent-2: #67e8a8;
+    --warn: #ffb454;
+    --danger: #ff5d6c;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "DejaVu Sans", sans-serif; font-size: 14px; }
+  body { display: flex; flex-direction: column; overflow: hidden; }
+  header { display: flex; align-items: center; gap: 16px; padding: 10px 16px;
+    background: linear-gradient(180deg, #142030, #0f1722); border-bottom: 1px solid var(--border); }
+  header h1 { margin: 0; font-size: 20px; letter-spacing: .4px; }
+  header .ver { color: var(--muted); font-size: 12px; }
+  header .spacer { flex: 1; }
+  .status-dot { width: 10px; height: 10px; border-radius: 50%; background: #526278; display: inline-block; margin-right: 6px; }
+  .status-dot.on { background: var(--accent-2); box-shadow: 0 0 8px var(--accent-2); }
+  main { display: grid; grid-template-columns: 340px 1fr; gap: 12px; padding: 12px; flex: 1; min-height: 0; overflow: hidden; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+  .panel h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); }
+  .row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+  .row > label { color: var(--muted); min-width: 78px; }
+  input, select, button { font: inherit; color: var(--text); background: var(--panel-2);
+    border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; }
+  input[type=number] { width: 100px; }
+  input[type=range] { padding: 0; accent-color: var(--accent); flex: 1; min-width: 120px; }
+  button { cursor: pointer; transition: background .15s, border-color .15s; }
+  button:hover { background: #223247; border-color: #3b5a7e; }
+  button.primary { background: #16608d; border-color: #2b8cc4; }
+  button.primary:hover { background: #1a76ad; }
+  button.danger { background: #5c1f28; border-color: #a63a48; }
+  button.danger:hover { background: #7a2833; }
+  button:disabled { opacity: .5; cursor: default; }
+  .grow { flex: 1; }
+  .side { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; min-height: 0;
+    padding-right: 4px; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+  .side::-webkit-scrollbar { width: 8px; }
+  .side::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+  .side::-webkit-scrollbar-track { background: transparent; }
+  .right { display: flex; flex-direction: column; gap: 12px; min-width: 0; overflow-y: auto; min-height: 0;
+    padding-right: 4px; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+  .right::-webkit-scrollbar { width: 8px; }
+  .right::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+  @media (max-width: 900px) {
+    body { height: auto; overflow: auto; }
+    main { height: auto; overflow: visible; }
+    .side, .right { overflow: visible; min-height: auto; padding-right: 0; }
+  }
+  .display-panel { padding: 0; overflow: hidden; }
+  canvas { display: block; width: 100%; background: #060a0e; }
+  #spectrum { height: 240px; cursor: crosshair; }
+  #waterfall { height: 300px; cursor: crosshair; }
+  .canvas-wrap { position: relative; }
+  .canvas-markers { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .wf-marker { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed rgba(255,180,84,0.7); }
+  .wf-marker span { position: absolute; top: 2px; left: 2px; font-size: 10px; color: #ffd08a;
+    background: rgba(12,21,32,0.7); padding: 0 3px; border-radius: 3px; white-space: nowrap;
+    max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
+  .freqbar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: #0d141d; }
+  .freqbar .big { font-size: 24px; font-variant-numeric: tabular-nums; color: #9ad8ff; font-weight: 600; }
+  .freqbar .meta { color: var(--muted); font-size: 12px; }
+  .freq-step { display: flex; flex-direction: column; gap: 3px; }
+  .freq-step button { padding: 1px 8px; font-size: 11px; line-height: 15px; min-width: 30px;
+    background: #162331; border: 1px solid var(--border); border-radius: 4px; color: #9ad8ff; cursor: pointer; }
+  .freq-step button:hover { background: #1f3246; border-color: #3b6b96; }
+  .freq-step button:active { transform: translateY(1px); }
+  .spectrum-controls { display: flex; align-items: center; gap: 8px; padding: 6px 12px;
+    border-bottom: 1px solid var(--border); background: #0d141d; flex-wrap: wrap; }
+  .spectrum-controls .meta { color: var(--muted); font-size: 12px; display: inline-flex; align-items: center; gap: 4px; }
+  .spectrum-controls input[type=range] { flex: 0 1 96px; min-width: 64px; }
+  .spectrum-controls button { padding: 4px 9px; font-size: 12px; }
+  .spectrum-controls select { padding: 4px 6px; font-size: 12px; }
+  .spectrum-controls input[type=checkbox] { padding: 0; }
+  .signal-meter { height: 8px; background: #0a1119; border-radius: 4px; overflow: hidden; flex: 1; min-width: 80px; }
+  .signal-meter > div { height: 100%; width: 0; background: linear-gradient(90deg, #35b7ff, #67e8a8 60%, #ffb454); transition: width .15s; }
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 1200px) { .cards { grid-template-columns: 1fr; } }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13px; }
+  .kv .k { color: var(--muted); }
+  .kv .v { word-break: break-word; }
+  .rds-ps { font-size: 22px; font-weight: 700; letter-spacing: 2px; color: #fff; min-height: 28px; }
+  .rds-text { color: var(--text); min-height: 20px; }
+  .morse-text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 16px;
+    min-height: 44px; max-height: 140px; overflow-y: auto; white-space: pre-wrap; word-break: break-word;
+    line-height: 1.4; color: #9ad8ff; }
+  .error { color: var(--danger); min-height: 18px; font-size: 13px; }
+  .hint { color: var(--muted); font-size: 12px; }
+  audio { width: 100%; }
+  details { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
+  details summary { cursor: pointer; color: var(--muted); }
+  details[open] summary { margin-bottom: 8px; }
+  .freq-presets button { padding: 4px 7px; font-size: 12px; }
+  .scan-hits { display: flex; flex-direction: column; gap: 4px; max-height: 140px; overflow-y: auto; margin-top: 6px; }
+  .scan-hit { text-align: left; font-size: 12px; padding: 4px 6px; }
+  .map-wrap { display: grid; grid-template-columns: 1fr 300px; gap: 10px; }
+  @media (max-width: 1100px) { .map-wrap { grid-template-columns: 1fr; } }
+  #mapCanvasWrap { position: relative; overflow: hidden; border: 1px solid var(--border); border-radius: 8px;
+    background: #0a1624; height: 380px; cursor: grab; user-select: none; }
+  #mapCanvasWrap.dragging { cursor: grabbing; }
+  #mapCanvas { width: 100%; height: 100%; display: block; background: transparent; }
+  #mapTooltip { position: absolute; pointer-events: none; background: rgba(12,21,32,.94);
+    border: 1px solid var(--border); padding: 4px 7px; border-radius: 5px; font-size: 12px;
+    display: none; white-space: nowrap; max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
+  #serverList { overflow-y: auto; height: 380px; display: flex; flex-direction: column; gap: 4px; padding-right: 2px; }
+  @media (max-width: 1100px) { #serverList { height: 260px; } }
+  .server-item { padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px;
+    cursor: pointer; background: var(--panel-2); }
+  .server-item:hover { border-color: #3b5a7e; }
+  .server-item.selected { border-color: var(--accent); background: #17314a; }
+  .server-item .name { font-weight: 600; font-size: 12.5px; }
+  .server-item .meta { color: var(--muted); font-size: 11px; margin-top: 2px; }
+  #wsSelected { color: var(--muted); font-size: 12px; margin-top: 4px; min-height: 16px; }
+  #btnMap { padding: 5px 12px; }
+  .modal { position: fixed; inset: 0; background: rgba(3,8,14,0.72); z-index: 1000;
+    display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .modal-content { width: min(1100px, 96vw); max-height: 92vh; overflow-y: auto; box-shadow: 0 18px 60px rgba(0,0,0,0.55); }
+  .modal-content .map-wrap { grid-template-columns: 1fr 300px; }
+  .modal-content #mapCanvasWrap { height: 60vh; min-height: 320px; }
+  .modal-content #serverList { height: 60vh; min-height: 320px; }
+  @media (max-width: 800px) {
+    .modal-content .map-wrap { grid-template-columns: 1fr; }
+    .modal-content #serverList { height: 220px; min-height: 220px; }
+  }
+  .checkbox-row label { display: inline-flex; align-items: center; gap: 5px; color: var(--text); min-width: 0; }
+  input[type=checkbox] { accent-color: var(--accent); padding: 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Радиола</h1>
+  <button id="btnMap" title="Открыть карту WebSDR">Карта</button>
+  <span class="ver" id="version">Linux</span>
+  <span class="spacer"></span>
+  <span><span class="status-dot" id="statusDot"></span><span id="statusText">остановлено</span></span>
+</header>
+
+<main>
+  <div class="side">
+    <div class="panel">
+      <h2>Источник сигнала</h2>
+      <div class="row">
+        <label for="source">Интерфейс</label>
+        <select id="source">
+          <option value="tcp">RTL-TCP клиент</option>
+          <option value="usb">RTL-SDR (USB)</option>
+          <option value="websdr">WebSDR (интернет)</option>
+        </select>
+      </div>
+      <div id="tcpFields">
+        <div class="row">
+          <label for="host">Сервер</label>
+          <input id="host" type="text" value="127.0.0.1" style="width:120px">
+          <input id="port" type="number" value="1234" style="width:80px">
+        </div>
+      </div>
+      <div id="usbFields" style="display:none">
+        <div class="row">
+          <label for="device">Устройство №</label>
+          <input id="device" type="number" value="0" min="0" style="width:80px">
+        </div>
+      </div>
+      <div id="websdrFields" style="display:none">
+        <div class="row">
+          <label for="wsUrl">Адрес WebSDR</label>
+          <input id="wsUrl" type="text" class="grow" placeholder="http://websdr.example:8901/">
+        </div>
+        <div id="wsSelected">Выберите сервер на карте или введите адрес вручную.</div>
+      </div>
+      <div class="row">
+        <button class="primary" id="btnStart">Запуск</button>
+        <button class="danger" id="btnStop" disabled>Стоп</button>
+      </div>
+      <div class="error" id="startError"></div>
+      <div class="hint">Для USB нужен RTL-SDR и права доступа (udev).</div>
+    </div>
+
+    <div class="panel">
+      <h2>Приём</h2>
+      <div class="row">
+        <label for="freqMHz">Частота, МГц</label>
+        <input id="freqMHz" type="number" step="0.001" value="100.000" style="width:110px">
+        <button id="btnTune">Настроить</button>
+      </div>
+      <div class="row freq-presets">
+        <button data-freq="87.5">87.5</button>
+        <button data-freq="100">100</button>
+        <button data-freq="144.8">144.8</button>
+        <button data-freq="433.9">433.9</button>
+        <button data-freq="462.5625">462.56</button>
+        <button data-freq="145.5">145.5</button>
+      </div>
+      <div class="row">
+        <button id="btnBookmarkAdd">★ В закладки</button>
+        <select id="bookmark" class="grow" style="display:none"></select>
+        <button id="btnBookmarkDelete" class="danger" style="display:none">Удалить</button>
+      </div>
+      <div class="row">
+        <button id="btnBookmarkExport" title="Сохранить закладки в CSV">Экспорт</button>
+        <button id="btnBookmarkImport" title="Загрузить закладки из CSV или JSON">Импорт</button>
+        <input type="file" id="bookmarkFile" accept=".csv,.json,text/csv,application/json" style="display:none">
+      </div>
+      <div class="row">
+        <label for="mode">Модуляция</label>
+        <select id="mode" class="grow"></select>
+      </div>
+      <div class="row" id="bandRow" style="display:none">
+        <label for="band">Диапазон</label>
+        <select id="band" class="grow"></select>
+      </div>
+      <div class="row">
+        <label for="bandwidth">Полоса</label>
+        <select id="bandwidth" class="grow"></select>
+      </div>
+      <div class="row">
+        <label for="signalLabel">Уровень</label>
+        <div class="signal-meter"><div id="signalBar"></div></div>
+        <span id="signalLabel" style="min-width:70px;text-align:right;font-variant-numeric:tabular-nums">— дБ</span>
+      </div>
+      <div class="hint" id="iqInfo">IQ-поток: источник не запущен</div>
+    </div>
+
+    <div class="panel">
+      <details id="scannerPanel">
+        <summary>Сканер частот</summary>
+        <div class="row">
+          <label for="scanStart">От, МГц</label>
+          <input id="scanStart" type="number" step="0.001" value="144.000" style="width:92px">
+          <label for="scanEnd">До, МГц</label>
+          <input id="scanEnd" type="number" step="0.001" value="146.000" style="width:92px">
+        </div>
+        <div class="row">
+          <label for="scanStep">Шаг, кГц</label>
+          <input id="scanStep" type="number" min="1" step="1" value="25" style="width:76px">
+          <label for="scanDwell">Пауза, мс</label>
+          <input id="scanDwell" type="number" min="50" step="50" value="250" style="width:76px">
+        </div>
+        <div class="row">
+          <label for="scanThreshold">Порог, дБ</label>
+          <input id="scanThreshold" type="number" step="1" value="-60" style="width:76px">
+          <label><input type="checkbox" id="scanContinue"> продолжать</label>
+        </div>
+        <div class="row">
+          <button id="btnScan" class="primary grow">Сканировать</button>
+        </div>
+        <div class="hint" id="scanStatus">—</div>
+        <div id="scanHits" class="scan-hits"></div>
+      </details>
+    </div>
+
+    <div class="panel">
+      <h2>Усиление и шум</h2>
+      <div class="row checkbox-row">
+        <label><input type="checkbox" id="rfAgc" checked> RF AGC</label>
+        <label><input type="checkbox" id="audioAgc" checked> Audio AGC</label>
+        <label><input type="checkbox" id="biasT"> Bias-T</label>
+      </div>
+      <div class="row">
+        <label for="gain">Gain</label>
+        <input id="gain" type="range" min="0" max="500" step="1" value="197">
+        <span id="gainLabel" style="min-width:56px;text-align:right">19.7 дБ</span>
+      </div>
+      <div class="row checkbox-row">
+        <label><input type="checkbox" id="squelch"> Шумоподавление</label>
+      </div>
+      <div class="row">
+        <label for="squelchDb">Порог, дБ</label>
+        <input id="squelchDb" type="range" min="-90" max="10" step="1" value="-65">
+        <span id="squelchLabel" style="min-width:42px;text-align:right">-65</span>
+      </div>
+      <div class="row checkbox-row">
+        <label><input type="checkbox" id="stereo"> WFM стерео</label>
+        <label title="4-й порядок Butterworth, срез 300 Гц: убирает фон 50/60 Гц и гармоники"><input type="checkbox" id="humFilter"> Hum-фильтр</label>
+        <label title="Адаптивное подавление постоянных тонов (гетеродины, несущие)"><input type="checkbox" id="autoNotch"> Auto-notch</label>
+      </div>
+      <div class="row">
+        <label for="nrMode">NR</label>
+        <select id="nrMode" class="grow">
+          <option value="0">Выкл</option>
+          <option value="1">Низкий</option>
+          <option value="2">Средний</option>
+          <option value="3">Высокий</option>
+        </select>
+        <label for="agcSpeed">AGC</label>
+        <select id="agcSpeed">
+          <option value="0">Быстрый</option>
+          <option value="1" selected>Средний</option>
+          <option value="2">Медленный</option>
+        </select>
+      </div>
+      <div class="row checkbox-row">
+        <label title="Убирает DC-спайк и зеркальные образы I/Q (RTL-SDR)"><input type="checkbox" id="iqCorrection"> IQ коррекция</label>
+        <label title="Импульсный шумодав по IQ (треск, зажигание)"><input type="checkbox" id="noiseBlanker"> Noise blanker</label>
+      </div>
+      <div class="row">
+        <label for="ctcssSquelch">CTCSS-сквелч</label>
+        <select id="ctcssSquelch" class="grow"></select>
+      </div>
+      <div class="row">
+        <label for="wfmDeemphasis">WFM de-emph</label>
+        <select id="wfmDeemphasis">
+          <option value="50" selected>50 мкс</option>
+          <option value="75">75 мкс</option>
+          <option value="0">Выкл</option>
+        </select>
+        <label title="Убрать постоянную составляющую в WFM"><input type="checkbox" id="wfmDcr" checked> DCR</label>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Звук</h2>
+      <audio id="audio" controls preload="none"></audio>
+      <div id="workletControls">
+        <div class="row" style="margin-top:8px">
+          <button id="btnAudioPause" style="display:none">Пауза</button>
+          <label for="audioVolume" style="min-width:auto">Громкость</label>
+          <input id="audioVolume" type="range" min="0" max="100" step="1" value="50">
+          <span id="audioVolumeLabel" style="min-width:42px;text-align:right;font-variant-numeric:tabular-nums">50%</span>
+        </div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button id="btnAudio" class="grow">Подключить звук</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <label for="jitterMs">Джиттер, мс</label>
+        <input id="jitterMs" type="number" min="0" max="3000" step="50" value="500">
+        <button id="btnJitter" style="min-width:130px">Джиттер: выкл</button>
+      </div>
+      <div class="hint" id="audioMetrics">Буфер: —</div>
+      <div class="hint" id="workletMetrics" style="display:none"></div>
+      <div class="row" style="margin-top:8px">
+        <button id="btnRecord" class="grow">Запись WAV</button>
+      </div>
+      <div class="hint" id="recordInfo">Запись: —</div>
+      <div class="hint"><a id="recordLink" href="#" download style="display:none"></a></div>
+      <div class="row" style="margin-top:8px">
+        <select id="iqRecordFormat" title="Формат записи IQ">
+          <option value="rf64:u8" selected>RF64 8 бит (без лимита 4 ГиБ)</option>
+          <option value="rf64:int16">RF64 16 бит</option>
+          <option value="wav:u8">WAV 8 бит (до 4 ГиБ)</option>
+          <option value="wav:int16">WAV 16 бит (до 4 ГиБ)</option>
+        </select>
+        <button id="btnIqRecord" class="grow">Запись IQ</button>
+      </div>
+      <div class="hint" id="iqRecordInfo">IQ-запись: —</div>
+      <div class="hint"><a id="iqRecordLink" href="#" download style="display:none"></a></div>
+      <div class="hint">Аудиопоток: WAV 48 кГц, стерео. Джиттер сбрасывается при смене частоты.</div>
+    </div>
+
+    <div class="panel">
+      <details>
+        <summary>LoRa / DMR</summary>
+        <div class="row">
+          <label for="loraSf">LoRa SF</label>
+          <select id="loraSf">
+            <option>5</option><option>6</option><option selected>7</option>
+            <option>8</option><option>9</option><option>10</option><option>11</option><option>12</option>
+          </select>
+          <select id="loraBw">
+            <option value="62500">62.5 кГц</option>
+            <option value="125000" selected>125 кГц</option>
+            <option value="250000">250 кГц</option>
+            <option value="500000">500 кГц</option>
+          </select>
+          <input id="loraSync" type="number" value="18" style="width:64px" title="Sync word (decimal)">
+          <button id="btnLora">Применить</button>
+        </div>
+        <div class="row checkbox-row">
+          <label><input type="checkbox" id="dmrEnable"> DMR</label>
+          <label for="dmrSlot">Слот</label>
+          <select id="dmrSlot"><option value="0">1</option><option value="1">2</option></select>
+        </div>
+      </details>
+    </div>
+  </div>
+
+  <div class="right">
+    <div class="panel display-panel">
+      <div class="freqbar">
+        <span class="big" id="freqReadout">—</span>
+        <span class="freq-step" title="Точная подстройка: 100 Гц (Shift — 1 кГц, Alt — 10 Гц)">
+          <button id="btnFreqUp" type="button" aria-label="Увеличить частоту" title="Выше на 100 Гц (Shift — 1 кГц, Alt — 10 Гц)">▲</button>
+          <button id="btnFreqDown" type="button" aria-label="Уменьшить частоту" title="Ниже на 100 Гц (Shift — 1 кГц, Alt — 10 Гц)">▼</button>
+        </span>
+        <span class="meta" id="centerReadout"></span>
+        <span class="spacer" style="flex:1"></span>
+        <span class="meta" id="modeReadout"></span>
+      </div>
+      <div class="spectrum-controls">
+        <button id="btnFit" class="primary" title="Автоматически подбирать контраст под шум и сигналы">FIT: вкл</button>
+        <label for="dbFloor" class="meta">Порог</label>
+        <input id="dbFloor" type="range" min="-160" max="-40" step="1" value="-110">
+        <span class="meta" id="dbFloorLabel">-110 дБ</span>
+        <label for="dbCeil" class="meta">Верх</label>
+        <input id="dbCeil" type="range" min="-100" max="20" step="1" value="-10">
+        <span class="meta" id="dbCeilLabel">-10 дБ</span>
+        <label class="meta"><input type="checkbox" id="peakHold" checked> Пик</label>
+        <select id="wfPalette" title="Палитра водопада">
+          <option value="classic">Classic</option>
+          <option value="inferno">Inferno</option>
+          <option value="ice">Ice</option>
+        </select>
+        <span style="flex:1"></span>
+        <button id="btnZoomOut" title="Уменьшить масштаб">−</button>
+        <span class="meta" id="zoomLabel">×1.0</span>
+        <button id="btnZoomIn" title="Увеличить масштаб">+</button>
+        <button id="btnZoomReset" title="Показать весь диапазон">Сброс</button>
+        <span class="meta" id="cursorFreq" title="Частота под курсором">—</span>
+      </div>
+      <canvas id="spectrum"></canvas>
+      <div class="canvas-wrap">
+        <canvas id="waterfall"></canvas>
+        <div id="wfMarkers" class="canvas-markers"></div>
+      </div>
+      <div class="hint" style="padding:6px 12px;border-top:1px solid var(--border)">Клик/перетаскивание — настройка частоты. Колесо мыши — зум вокруг курсора, Shift+перетаскивание или правая кнопка — сдвиг вида.</div>
+    </div>
+
+    <div class="cards">
+      <div class="panel" id="rdsPanel">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px">
+          <h2 id="infoPanelTitle" style="margin:0">RDS</h2>
+          <button id="btnMorse" title="Декодер азбуки Морзе (режим CW, тон 700 Гц)">Морзе</button>
+        </div>
+        <div id="rdsContent">
+          <div class="rds-ps" id="rdsPs">—</div>
+          <div class="rds-text" id="rdsText"></div>
+          <div class="kv" style="margin-top:8px">
+            <span class="k">PI</span><span class="v" id="rdsPi">—</span>
+            <span class="k">PTY</span><span class="v" id="rdsPty">—</span>
+            <span class="k">Группы</span><span class="v" id="rdsGroups">—</span>
+          </div>
+        </div>
+        <div id="morseContent" style="display:none">
+          <div class="morse-text" id="morseText">—</div>
+          <div class="kv" style="margin-top:8px">
+            <span class="k">Скорость</span><span class="v" id="morseWpm">—</span>
+            <span class="k">Символов</span><span class="v" id="morseChars">0</span>
+          </div>
+          <div class="hint" id="morseHint" style="margin-top:6px">Режим CW: тон 700 Гц. Текст обновляется автоматически.</div>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Состояние</h2>
+        <div class="kv">
+          <span class="k">Частота (центр)</span><span class="v" id="stCenter">—</span>
+          <span class="k">Режим</span><span class="v" id="stMode">—</span>
+          <span class="k">Сигнал</span><span class="v" id="stSignal">—</span>
+          <span class="k">Стерео</span><span class="v" id="stStereo">—</span>
+          <span class="k">Субтон</span><span class="v" id="stSubtone">—</span>
+          <span class="k">IQ / блоки</span><span class="v" id="stBlocks">—</span>
+          <span class="k">Аудио (с/ошибки)</span><span class="v" id="stAudio">—</span>
+          <span class="k">Ошибка</span><span class="v" id="stError">—</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div id="mapModal" class="modal" style="display:none">
+  <div class="modal-content panel">
+    <div class="row" style="margin-bottom:8px">
+      <h2 style="margin:0">Карта WebSDR</h2>
+      <span style="flex:1"></span>
+      <input id="serverSearch" type="text" placeholder="Поиск: название, страна…" style="width:220px">
+      <button id="btnRefreshServers">Обновить</button>
+      <button id="btnMapReset">Весь мир</button>
+      <button id="btnMapConnect" class="primary">Подключить</button>
+      <button id="btnMapClose">Закрыть</button>
+    </div>
+    <div class="map-wrap">
+      <div id="mapCanvasWrap">
+        <canvas id="mapCanvas"></canvas>
+        <div id="mapTooltip"></div>
+      </div>
+      <div id="serverList"><div class="hint">Загрузка списка WebSDR…</div></div>
+    </div>
+    <div class="hint" id="mapStatus" style="margin-top:6px"></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+let profiles = null;
+let modes = [];
+let status = null;
+let audioAttached = false;
+let audioAttaching = false;
+const AUDIO_PREFS_KEY = "websdr.audio.v1";
+let pollSpectrumTimer = null;
+let lastRecord = null;
+let lastIqRecord = null;
+let morseEnabled = false;
+let scanToken = null;
+let scanHits = [];
+const CTCSS_TENTHS = [
+  670, 693, 719, 744, 770, 797, 825, 854, 885, 915, 948, 974, 1000, 1035, 1072,
+  1109, 1148, 1188, 1230, 1273, 1318, 1365, 1413, 1462, 1514, 1567, 1598, 1622,
+  1655, 1679, 1713, 1738, 1773, 1799, 1835, 1862, 1899, 1928, 1966, 1995, 2035,
+  2065, 2107, 2181, 2257, 2291, 2336, 2418, 2503, 2541,
+];
+let workletAttached = false;
+let audioWs = null;
+let audioCtx = null;
+let workletNode = null;
+let gainNode = null;
+let workletModuleLoaded = false;
+let lastWorkletStats = null;
+let lastAudioFrameAt = 0;
+let audioPausedByUser = false;
+const workletTargetMs = 60;
+
+const BOOKMARKS_KEY = "websdr.bookmarks.v1";
+function makeBookmarkId() {
+  let id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  while (bookmarks.some((b) => b.id === id)) id += "x";
+  return id;
+}
+function normalizeBookmark(b) {
+  if (!b || typeof b !== "object" || !Number.isFinite(Number(b.freqHz))) return null;
+  const freqHz = Math.round(Number(b.freqHz));
+  if (freqHz < 500000 || freqHz > 1766000000) return null;
+  const tags = Array.isArray(b.tags)
+    ? b.tags.map((t) => String(t).trim()).filter(Boolean)
+    : (typeof b.tags === "string" ? b.tags.split(/[;,]/).map((t) => t.trim()).filter(Boolean) : []);
+  return {
+    id: typeof b.id === "string" && b.id ? b.id : Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    name: String(b.name || "").trim() || (freqHz / 1e6).toFixed(3) + " МГц",
+    freqHz,
+    group: String(b.group || "Общие").trim() || "Общие",
+    mode: Number.isInteger(Number(b.mode)) && b.mode !== null && b.mode !== "" ? Number(b.mode) : null,
+    bandwidthHz: Number.isFinite(Number(b.bandwidthHz)) && b.bandwidthHz !== null && b.bandwidthHz !== "" ? Number(b.bandwidthHz) : null,
+    tags,
+  };
+}
+function loadBookmarks() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(BOOKMARKS_KEY) || "[]");
+    return Array.isArray(raw) ? raw.map(normalizeBookmark).filter(Boolean) : [];
+  } catch (e) { return []; }
+}
+let bookmarks = loadBookmarks();
+function saveBookmarks() {
+  try { localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(bookmarks)); } catch (e) { /* ignore */ }
+}
+function renderBookmarks() {
+  const sel = $("bookmark");
+  sel.textContent = "";
+  if (!bookmarks.length) {
+    sel.style.display = "none";
+    $("btnBookmarkDelete").style.display = "none";
+    return;
+  }
+  sel.style.display = "";
+  $("btnBookmarkDelete").style.display = "";
+  const groups = new Map();
+  for (const b of bookmarks) {
+    const g = b.group || "Общие";
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push(b);
+  }
+  for (const g of [...groups.keys()].sort((a, b) => a.localeCompare(b, "ru"))) {
+    const og = document.createElement("optgroup");
+    og.label = g;
+    for (const b of [...groups.get(g)].sort((a, b) => b.freqHz - a.freqHz)) {
+      const opt = document.createElement("option");
+      opt.value = b.id;
+      const tagText = b.tags && b.tags.length ? ` [${b.tags.join(", ")}]` : "";
+      const modeText = Number.isInteger(b.mode) && modes.length ? ` ${(modes.find((m) => m.id === b.mode) || {}).name || ""}`.trimEnd() : "";
+      opt.textContent = `${b.name} — ${(b.freqHz / 1e6).toFixed(3)} МГц${modeText ? " " + modeText : ""}${tagText}`;
+      og.appendChild(opt);
+    }
+    sel.appendChild(og);
+  }
+}
+function csvEscape(value) {
+  return '"' + String(value == null ? "" : value).replace(/"/g, '""') + '"';
+}
+function exportBookmarks() {
+  const lines = ["name,frequencyHz,mode,bandwidthHz,group,tags"];
+  for (const b of bookmarks) {
+    lines.push([
+      b.name, b.freqHz, b.mode == null ? "" : b.mode, b.bandwidthHz == null ? "" : b.bandwidthHz,
+      b.group, (b.tags || []).join(";"),
+    ].map(csvEscape).join(","));
+  }
+  const blob = new Blob([lines.join("\n") + "\n"], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "websdr-bookmarks.csv";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let field = "";
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') { field += '"'; i++; }
+        else quoted = false;
+      } else field += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ",") { row.push(field); field = ""; }
+    else if (ch === "\n") {
+      row.push(field); field = "";
+      if (row.some((v) => v.trim() !== "")) rows.push(row);
+      row = [];
+    } else if (ch !== "\r") field += ch;
+  }
+  if (field !== "" || row.length) {
+    row.push(field);
+    if (row.some((v) => v.trim() !== "")) rows.push(row);
+  }
+  return rows;
+}
+function importBookmarksText(text, filename) {
+  let items = [];
+  const trimmed = text.trim();
+  if (trimmed.startsWith("[") || trimmed.startsWith("{") || /\.json$/i.test(filename || "")) {
+    const parsed = JSON.parse(trimmed);
+    items = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.bookmarks) ? parsed.bookmarks : []);
+  } else {
+    const rows = parseCsv(trimmed);
+    if (rows.length < 2) throw new Error("CSV не содержит закладок");
+    const head = rows[0].map((h) => h.trim().toLowerCase());
+    const col = (name) => head.indexOf(name);
+    const get = (r, name) => {
+      const idx = col(name);
+      return idx >= 0 ? String(rows[r][idx] || "").trim() : "";
+    };
+    for (let r = 1; r < rows.length; r++) {
+      const freq = parseFloat(get(r, "frequencyhz") || get(r, "freq") || get(r, "frequency"));
+      if (!Number.isFinite(freq)) continue;
+      const modeText = get(r, "mode");
+      const bwText = get(r, "bandwidthhz");
+      items.push({
+        name: get(r, "name"),
+        freqHz: Math.round(freq),
+        mode: modeText !== "" && Number.isFinite(parseInt(modeText, 10)) ? parseInt(modeText, 10) : null,
+        bandwidthHz: bwText !== "" && Number.isFinite(parseFloat(bwText)) ? parseFloat(bwText) : null,
+        group: get(r, "group"),
+        tags: get(r, "tags"),
+      });
+    }
+  }
+  let added = 0;
+  for (const raw of items) {
+    const b = normalizeBookmark(raw);
+    if (!b) continue;
+    if (bookmarks.some((x) => x.id === b.id || (x.name === b.name && Math.abs(x.freqHz - b.freqHz) < 1))) continue;
+    if (bookmarks.some((x) => x.id === b.id)) b.id = makeBookmarkId();
+    bookmarks.push(b);
+    added++;
+  }
+  saveBookmarks();
+  renderBookmarks();
+  if (lastSpectrum && lastSpectrum.bins) drawSpectrum(lastSpectrum);
+  return added;
+}
+function updateWaterfallMarkers(geo) {
+  const box = $("wfMarkers");
+  if (!box) return;
+  box.textContent = "";
+  if (!bookmarks.length || !geo || !(geo.viewSpan > 0)) return;
+  for (const b of bookmarks) {
+    const pct = ((b.freqHz - geo.viewLo) / geo.viewSpan) * 100;
+    if (pct < -1 || pct > 101) continue;
+    const marker = document.createElement("div");
+    marker.className = "wf-marker";
+    marker.style.left = pct + "%";
+    const label = document.createElement("span");
+    label.textContent = b.name;
+    marker.appendChild(label);
+    box.appendChild(marker);
+  }
+}
+function updateRecordUI() {
+  const rec = status && status.recording;
+  const active = !!(rec && rec.active);
+  const btn = $("btnRecord");
+  btn.textContent = active ? "Остановить запись" : "Запись WAV";
+  btn.classList.toggle("danger", active);
+  const info = $("recordInfo");
+  if (active) info.textContent = `Запись: ${rec.file} · ${(rec.durationSec || 0).toFixed(1)} с`;
+  else if (lastRecord) info.textContent = `Сохранено: ${lastRecord.file} (${(lastRecord.durationSec || 0).toFixed(1)} с)`;
+  else info.textContent = "Запись: —";
+  const link = $("recordLink");
+  if (lastRecord && lastRecord.url) {
+    link.href = lastRecord.url;
+    link.textContent = `Скачать ${lastRecord.file}`;
+    link.style.display = "";
+  }
+}
+function updateIqRecordUI() {
+  const rec = status && status.iqRecording;
+  const active = !!(rec && rec.active);
+  const btn = $("btnIqRecord");
+  btn.textContent = active ? "Остановить запись IQ" : "Запись IQ";
+  btn.classList.toggle("danger", active);
+  const info = $("iqRecordInfo");
+  const finished = (!active && rec && rec.file && rec.url) ? rec : null;
+  const saved = finished || lastIqRecord;
+  if (active) {
+    info.textContent = `IQ-запись: ${rec.file} · ${(rec.durationSec || 0).toFixed(1)} с · `
+      + `${String(rec.format || "wav").toUpperCase()} ${rec.sampleType} · ${((rec.sampleRate || 0) / 1e6).toFixed(2)} MSPS`
+      + (rec.warning ? ` · ⚠ ${rec.warning}` : "");
+  } else if (saved) {
+    info.textContent = `IQ сохранён: ${saved.file} (${(saved.durationSec || 0).toFixed(1)} с)`
+      + (saved.warning ? ` · ⚠ ${saved.warning}` : "");
+  } else {
+    info.textContent = "IQ-запись: —";
+  }
+  const link = $("iqRecordLink");
+  if (saved && saved.url) {
+    link.href = saved.url;
+    link.textContent = `Скачать ${saved.file}`;
+    link.style.display = "";
+  } else if (!active) {
+    link.style.display = "none";
+  }
+}
+
+function fmtMHz(hz) {
+  return (hz / 1e6).toFixed(6) + " МГц";
+}
+function fmtHz(hz) {
+  if (hz >= 1e6) return (hz / 1e6).toFixed(3) + " МГц";
+  if (hz >= 1e3) return (hz / 1e3).toFixed(1) + " кГц";
+  return hz + " Гц";
+}
+
+async function api(path, body) {
+  const opts = body === undefined ? {} : {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  };
+  const res = await fetch(path, opts);
+  return res.json();
+}
+
+function setError(msg) { $("startError").textContent = msg || ""; }
+
+const WS_BW_PRESETS = {
+  1: [1000, 2400, 3000, 5000, 6000, 8000, 9000, 10000, 12000, 15000, 20000, 25000, 30000],
+  2: [1000, 2400, 3000, 5000, 6000, 8000, 9000, 10000, 12000, 15000, 20000, 25000, 30000],
+  3: [300, 500, 1000, 1500, 1800, 2400, 2700, 3000, 3600, 5000],
+  4: [300, 500, 1000, 1500, 1800, 2400, 2700, 3000, 3600, 5000],
+  5: [100, 200, 300, 500, 800, 1000, 1500, 2400],
+};
+function wsDefaultBw(modeId) {
+  return modeId === 1 ? 9000 : modeId === 2 ? 10000 : modeId === 5 ? 500 : 2400;
+}
+
+function isWebSdrSelected() { return $("source").value === "websdr"; }
+
+function refreshModeAvailability() {
+  const websdr = isWebSdrSelected() || (status && status.source === "websdr");
+  const opt = $("mode").querySelector('option[value="0"]');
+  if (opt) opt.disabled = websdr;
+  if (websdr && $("mode").value === "0") {
+    $("mode").value = "1";
+    updateBandwidthOptions();
+  }
+}
+
+function buildModeOptions() {
+  const modeSel = $("mode");
+  modeSel.innerHTML = "";
+  for (const m of modes) {
+    const opt = document.createElement("option");
+    opt.value = m.id;
+    opt.textContent = `${m.label} (${m.name})`;
+    modeSel.appendChild(opt);
+  }
+  modeSel.value = status ? status.mode : 0;
+  refreshModeAvailability();
+  updateBandwidthOptions();
+}
+
+function currentMode() {
+  const id = parseInt($("mode").value, 10);
+  return modes.find((m) => m.id === id) || modes[0];
+}
+
+function updateBandwidthOptions() {
+  const mode = currentMode();
+  if (!mode) return;
+  const sel = $("bandwidth");
+  sel.innerHTML = "";
+  const websdr = $("source").value === "websdr";
+  const presets = websdr ? (WS_BW_PRESETS[mode.id] || WS_BW_PRESETS[1])
+    : (mode.bandwidthPresetsHz || [mode.bandwidthHz]);
+  for (const hz of presets) {
+    const opt = document.createElement("option");
+    opt.value = hz;
+    opt.textContent = fmtHz(hz);
+    sel.appendChild(opt);
+  }
+  let desired = null;
+  if (status && status.source === "websdr" && status.wsd && status.mode === mode.id) {
+    desired = status.wsd.bandwidthHz;
+  } else if (!websdr && status && status.bandwidths) {
+    desired = status.bandwidths[String(mode.id)];
+  }
+  if (websdr && desired == null) desired = wsDefaultBw(mode.id);
+  if (desired && !Array.from(sel.options).some((o) => parseInt(o.value, 10) === desired)) {
+    const opt = document.createElement("option");
+    opt.value = desired;
+    opt.textContent = fmtHz(desired);
+    sel.appendChild(opt);
+  }
+  sel.value = desired || mode.bandwidthHz;
+}
+
+/* ---------- spectrum & waterfall ---------- */
+const specCanvas = $("spectrum");
+const specCtx = specCanvas.getContext("2d");
+const wfCanvas = $("waterfall");
+const wfCtx = wfCanvas.getContext("2d");
+let lastGeneration = 0;
+let waterfallReady = false;
+let lastSpectrum = null;
+let dragTuning = false;
+let dragTuneCanvas = null;
+let dragFreqHz = null;
+let pendingTuneHz = null;
+let pendingTuneTimer = null;
+let lastTuneSent = 0;
+
+/* ---------- spectrum/waterfall zoom & view ---------- */
+let viewZoom = 1;
+let viewOffsetHz = 0;
+let viewKey = "";
+let panning = false;
+let panCanvas = null;
+let panStartX = 0;
+let panStartOffsetHz = 0;
+
+function spectrumGeometry(data) {
+  const fullSpan = Math.max(1000, (data && (data.spanHz || data.sampleRate)) || 2880000);
+  const fullCenter = (data && (data.centerHz || 0)) || (status ? (status.centerHz || status.frequencyHz || 0) : 0);
+  const zoom = clampDb(viewZoom, 1, 64);
+  const viewSpan = fullSpan / zoom;
+  const maxOffset = Math.max(0, (fullSpan - viewSpan) / 2);
+  viewOffsetHz = clampDb(viewOffsetHz, -maxOffset, maxOffset);
+  const viewCenter = fullCenter + viewOffsetHz;
+  return {
+    fullCenter, fullSpan, zoom, viewSpan, maxOffset, viewCenter,
+    viewLo: viewCenter - viewSpan / 2,
+    viewHi: viewCenter + viewSpan / 2,
+  };
+}
+function binForFreq(geo, n, freq) {
+  return ((freq - geo.fullCenter) / geo.fullSpan + 0.5) * Math.max(1, n - 1);
+}
+function freqForBin(geo, n, index) {
+  return geo.fullCenter + (index / Math.max(1, n - 1) - 0.5) * geo.fullSpan;
+}
+function syncViewForData(data) {
+  const span = (data && (data.spanHz || data.sampleRate)) || 0;
+  const center = (data && (data.centerHz || 0)) || 0;
+  const key = `${Math.round(center)}:${Math.round(span)}`;
+  if (key !== viewKey) {
+    const hadKey = viewKey !== "";
+    viewKey = key;
+    if (hadKey) viewOffsetHz = 0; // recenter on the receiver after retune/span change
+  }
+  const geo = spectrumGeometry(data);
+  viewOffsetHz = clampDb(viewOffsetHz, -geo.maxOffset, geo.maxOffset);
+  syncZoomControls();
+  return geo;
+}
+function syncZoomControls() {
+  $("zoomLabel").textContent = "×" + (viewZoom >= 10 ? viewZoom.toFixed(0) : viewZoom.toFixed(1));
+  $("btnZoomOut").disabled = viewZoom <= 1.001;
+  $("btnZoomIn").disabled = viewZoom >= 63.999;
+  $("btnZoomReset").disabled = viewZoom <= 1.001;
+}
+function resetSpectrumZoom() {
+  viewOffsetHz = 0;
+  viewZoom = 1;
+  syncZoomControls();
+  if (lastSpectrum && lastSpectrum.bins) drawSpectrum(lastSpectrum);
+}
+function setViewZoom(newZoom, anchorFreq) {
+  const geo = spectrumGeometry(lastSpectrum);
+  const zoom = clampDb(newZoom, 1, 64);
+  if (Math.abs(zoom - viewZoom) < 1.e-6) {
+    syncZoomControls();
+    return;
+  }
+  const anchor = anchorFreq != null ? anchorFreq : geo.viewCenter;
+  const frac = geo.viewSpan > 0 ? clampDb((anchor - geo.viewLo) / geo.viewSpan, 0, 1) : 0.5;
+  const newSpan = geo.fullSpan / zoom;
+  const newMax = Math.max(0, (geo.fullSpan - newSpan) / 2);
+  const newCenter = anchor - (frac - 0.5) * newSpan;
+  viewZoom = zoom;
+  viewOffsetHz = clampDb(newCenter - geo.fullCenter, -newMax, newMax);
+  syncZoomControls();
+  if (lastSpectrum && lastSpectrum.bins) drawSpectrum(lastSpectrum);
+}
+function updateCursorFreq(canvas, clientX) {
+  if (!lastSpectrum || !lastSpectrum.bins) {
+    $("cursorFreq").textContent = "—";
+    return;
+  }
+  const geo = spectrumGeometry(lastSpectrum);
+  const rect = canvas.getBoundingClientRect();
+  const frac = clampDb((clientX - rect.left) / Math.max(1, rect.width), 0, 1);
+  $("cursorFreq").textContent = fmtMHz(geo.viewLo + frac * geo.viewSpan);
+}
+
+/* ---------- display contrast (FIT), palettes & peak hold ---------- */
+const DISPLAY_KEY = "websdr.display.v1";
+const DISPLAY_PALETTES = {
+  classic: [
+    [0.00, 3, 7, 18], [0.30, 10, 60, 120], [0.55, 30, 180, 190],
+    [0.75, 220, 220, 60], [0.90, 240, 120, 30], [1.00, 255, 50, 50],
+  ],
+  inferno: [
+    [0.00, 0, 0, 4], [0.25, 40, 11, 84], [0.50, 120, 28, 109],
+    [0.75, 220, 90, 30], [1.00, 252, 255, 164],
+  ],
+  ice: [
+    [0.00, 2, 4, 12], [0.35, 8, 40, 90], [0.65, 30, 130, 190],
+    [0.85, 150, 220, 245], [1.00, 255, 255, 255],
+  ],
+};
+const display = {
+  autoFit: true,
+  floorDb: -110,
+  ceilDb: -10,
+  offsetFloor: 0,
+  offsetCeil: 0,
+  peakHold: true,
+  palette: "classic",
+};
+function clampDb(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+function loadDisplay() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(DISPLAY_KEY) || "{}");
+    if (saved && typeof saved === "object") {
+      if (typeof saved.autoFit === "boolean") display.autoFit = saved.autoFit;
+      if (typeof saved.peakHold === "boolean") display.peakHold = saved.peakHold;
+      if (typeof saved.palette === "string" && DISPLAY_PALETTES[saved.palette]) display.palette = saved.palette;
+      if (Number.isFinite(saved.floorDb)) display.floorDb = clampDb(saved.floorDb, -160, -40);
+      if (Number.isFinite(saved.ceilDb)) display.ceilDb = clampDb(saved.ceilDb, -100, 20);
+      if (Number.isFinite(saved.offsetFloor)) display.offsetFloor = clampDb(saved.offsetFloor, -60, 60);
+      if (Number.isFinite(saved.offsetCeil)) display.offsetCeil = clampDb(saved.offsetCeil, -60, 60);
+      if (display.ceilDb - display.floorDb < 10) display.ceilDb = Math.min(20, display.floorDb + 10);
+    }
+  } catch (e) { /* ignore */ }
+}
+function saveDisplay() {
+  try { localStorage.setItem(DISPLAY_KEY, JSON.stringify(display)); } catch (e) { /* ignore */ }
+}
+function syncDisplayControls() {
+  const floorEl = $("dbFloor"), ceilEl = $("dbCeil");
+  if (document.activeElement !== floorEl) floorEl.value = Math.round(display.floorDb);
+  if (document.activeElement !== ceilEl) ceilEl.value = Math.round(display.ceilDb);
+  $("dbFloorLabel").textContent = Math.round(display.floorDb) + " дБ";
+  $("dbCeilLabel").textContent = Math.round(display.ceilDb) + " дБ";
+  const fitBtn = $("btnFit");
+  fitBtn.textContent = display.autoFit ? "FIT: вкл" : "FIT: выкл";
+  fitBtn.classList.toggle("primary", display.autoFit);
+  $("peakHold").checked = !!display.peakHold;
+  $("wfPalette").value = display.palette;
+}
+function pickLevels(bins, floorDb, ceilDb) {
+  if (!bins || bins.length < 4 || !(ceilDb > floorDb)) return null;
+  const sorted = Array.from(bins).sort((a, b) => a - b);
+  const pct = (p) => sorted[Math.max(0, Math.min(sorted.length - 1, Math.round(p * (sorted.length - 1))))];
+  const noise = pct(0.25);
+  const peak = pct(0.995);
+  const reach = (clipped, margin) => (clipped ? 15 : margin);
+  let floor = noise - reach(noise <= floorDb + 1.0, 5.0);
+  let ceil = peak + reach(peak >= ceilDb - 1.0, 6.0);
+  const minRange = 24;
+  if (ceil - floor < minRange) {
+    const mid = 0.5 * (ceil + floor);
+    floor = mid - minRange / 2;
+    ceil = mid + minRange / 2;
+  }
+  floor = clampDb(floor, -160, -40);
+  ceil = clampDb(ceil, -100, 20);
+  if (ceil - floor < 10) ceil = Math.min(20, floor + 10);
+  return { floor, ceil };
+}
+let fitKey = "";
+let fitAvg = null;
+let fitTarget = null;
+let fitLastStep = 0;
+let fitChangedAt = 0;
+let fitLastStart = 0;
+let fitGliding = false;
+let fitPending = true;
+
+function spectrumFitKey(data) {
+  return [data.session || 0, data.spanHz || data.sampleRate || 0,
+    Math.round((data.centerHz || 0) / 10000), data.bins ? data.bins.length : 0].join(":");
+}
+function autoFitTick(data, now) {
+  const key = spectrumFitKey(data);
+  if (key !== fitKey) {
+    fitKey = key;
+    fitAvg = null;
+    fitGliding = false;
+    fitChangedAt = now;
+    fitPending = true;
+  }
+  if (!display.autoFit) return;
+  if (now - fitChangedAt < 750) return;
+  if (now - fitLastStep < 500) return;
+  const picked = pickLevels(data.bins, display.floorDb, display.ceilDb);
+  if (!picked) return;
+  fitLastStep = now;
+  fitAvg = fitAvg
+    ? [fitAvg[0] * 0.7 + picked.floor * 0.3, fitAvg[1] * 0.7 + picked.ceil * 0.3]
+    : [picked.floor, picked.ceil];
+  let targetFloor = clampDb(fitAvg[0] + display.offsetFloor, -160, -40);
+  let targetCeil = clampDb(fitAvg[1] + display.offsetCeil, -100, 20);
+  if (targetCeil - targetFloor < 10) targetCeil = Math.min(20, targetFloor + 10);
+  fitTarget = [targetFloor, targetCeil];
+  const drift = Math.abs(targetFloor - display.floorDb) > 6 || Math.abs(targetCeil - display.ceilDb) > 6;
+  if (!fitGliding) {
+    if (!fitPending && !drift) return;
+    if (fitLastStart && now - fitLastStart < 5000) return;
+    fitPending = false;
+    fitGliding = true;
+    fitLastStart = now;
+  }
+  let nextFloor = display.floorDb + (targetFloor - display.floorDb) * 0.25;
+  let nextCeil = display.ceilDb + (targetCeil - display.ceilDb) * 0.25;
+  if (Math.abs(targetFloor - nextFloor) < 0.5 && Math.abs(targetCeil - nextCeil) < 0.5) {
+    nextFloor = targetFloor;
+    nextCeil = targetCeil;
+    fitGliding = false;
+  }
+  display.floorDb = Math.round(nextFloor * 10) / 10;
+  display.ceilDb = Math.round(nextCeil * 10) / 10;
+  syncDisplayControls();
+  saveDisplay();
+}
+function fitLevelsNow() {
+  if (!lastSpectrum || !lastSpectrum.bins) return;
+  const picked = pickLevels(lastSpectrum.bins, display.floorDb, display.ceilDb);
+  if (!picked) return;
+  display.offsetFloor = 0;
+  display.offsetCeil = 0;
+  fitAvg = [picked.floor, picked.ceil];
+  fitTarget = [picked.floor, picked.ceil];
+  display.floorDb = Math.round(picked.floor * 10) / 10;
+  display.ceilDb = Math.round(picked.ceil * 10) / 10;
+  fitGliding = false;
+  fitPending = false;
+  fitLastStart = performance.now();
+  fitLastStep = fitLastStart;
+  syncDisplayControls();
+  saveDisplay();
+  drawSpectrum(lastSpectrum);
+}
+let peakHoldDb = null;
+let peakHoldAt = 0;
+function updatePeakHold(bins, now) {
+  if (!display.peakHold || !bins) { peakHoldDb = null; return; }
+  if (!peakHoldDb || peakHoldDb.length !== bins.length) {
+    peakHoldDb = Float32Array.from(bins);
+    peakHoldAt = now;
+    return;
+  }
+  const dt = Math.min(1, Math.max(0, (now - peakHoldAt) / 1000));
+  peakHoldAt = now;
+  const decay = 12 * dt;
+  for (let i = 0; i < bins.length; i++) {
+    if (bins[i] >= peakHoldDb[i]) peakHoldDb[i] = bins[i];
+    else peakHoldDb[i] = Math.max(bins[i], peakHoldDb[i] - decay);
+  }
+}
+function onDisplaySliderChange() {
+  let floor = parseFloat($("dbFloor").value);
+  let ceil = parseFloat($("dbCeil").value);
+  if (!Number.isFinite(floor)) floor = display.floorDb;
+  if (!Number.isFinite(ceil)) ceil = display.ceilDb;
+  floor = clampDb(floor, -160, -40);
+  ceil = clampDb(ceil, -100, 20);
+  if (ceil - floor < 10) {
+    if (Math.abs(floor - display.floorDb) >= Math.abs(ceil - display.ceilDb)) floor = Math.max(-160, ceil - 10);
+    else ceil = Math.min(20, floor + 10);
+  }
+  display.floorDb = floor;
+  display.ceilDb = ceil;
+  if (display.autoFit && fitAvg) {
+    display.offsetFloor = clampDb(floor - fitAvg[0], -60, 60);
+    display.offsetCeil = clampDb(ceil - fitAvg[1], -60, 60);
+  }
+  fitGliding = false;
+  syncDisplayControls();
+  saveDisplay();
+  if (lastSpectrum) drawSpectrum(lastSpectrum);
+}
+
+function fitCanvas(canvas) {
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  const w = Math.max(1, Math.floor(rect.width * dpr));
+  const h = Math.max(1, Math.floor(rect.height * dpr));
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+    return true;
+  }
+  return false;
+}
+
+function colorForDb(db) {
+  const span = Math.max(1e-6, display.ceilDb - display.floorDb);
+  const t = Math.max(0, Math.min(1, (db - display.floorDb) / span));
+  const stops = DISPLAY_PALETTES[display.palette] || DISPLAY_PALETTES.classic;
+  let a = stops[0], b = stops[stops.length - 1];
+  for (let i = 0; i < stops.length - 1; i++) {
+    if (t >= stops[i][0] && t <= stops[i + 1][0]) { a = stops[i]; b = stops[i + 1]; break; }
+  }
+  const k = (t - a[0]) / Math.max(1e-9, b[0] - a[0]);
+  return [
+    Math.round(a[1] + (b[1] - a[1]) * k),
+    Math.round(a[2] + (b[2] - a[2]) * k),
+    Math.round(a[3] + (b[3] - a[3]) * k),
+  ];
+}
+
+function drawSpectrum(data) {
+  fitCanvas(specCanvas);
+  const w = specCanvas.width, h = specCanvas.height;
+  const bins = data.bins;
+  const n = bins.length;
+  const ctx = specCtx;
+  const geo = syncViewForData(data);
+  const dpr = window.devicePixelRatio || 1;
+  updateWaterfallMarkers(geo);
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = "#060a0e";
+  ctx.fillRect(0, 0, w, h);
+
+  // grid
+  ctx.strokeStyle = "rgba(120,150,180,0.15)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let i = 1; i < 8; i++) {
+    const x = Math.round(w * i / 8) + 0.5;
+    ctx.moveTo(x, 0); ctx.lineTo(x, h);
+  }
+  for (let i = 1; i < 4; i++) {
+    const y = Math.round(h * i / 4) + 0.5;
+    ctx.moveTo(0, y); ctx.lineTo(w, y);
+  }
+  ctx.stroke();
+
+  const minDb = display.floorDb, maxDb = Math.max(display.ceilDb, minDb + 1);
+  const yFor = (db) => h - ((Math.max(minDb, Math.min(maxDb, db)) - minDb) / (maxDb - minDb)) * (h - 8) - 4;
+  const xFor = (freq) => ((freq - geo.viewLo) / geo.viewSpan) * w;
+  const xForBin = (i) => xFor(freqForBin(geo, n, i));
+  const i0 = Math.max(0, Math.floor(binForFreq(geo, n, geo.viewLo)) - 1);
+  const i1 = Math.min(n - 1, Math.ceil(binForFreq(geo, n, geo.viewHi)) + 1);
+
+  // fill
+  ctx.beginPath();
+  ctx.moveTo(xForBin(i0), h);
+  for (let i = i0; i <= i1; i++) ctx.lineTo(xForBin(i), yFor(bins[i]));
+  ctx.lineTo(xForBin(i1), h);
+  ctx.closePath();
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, "rgba(53,183,255,0.45)");
+  grad.addColorStop(1, "rgba(53,183,255,0.02)");
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // line
+  ctx.beginPath();
+  for (let i = i0; i <= i1; i++) {
+    const x = xForBin(i), y = yFor(bins[i]);
+    if (i === i0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.strokeStyle = "#67e8ff";
+  ctx.lineWidth = 1.4 * dpr;
+  ctx.stroke();
+
+  // peak hold
+  if (display.peakHold && peakHoldDb && peakHoldDb.length === n) {
+    ctx.beginPath();
+    for (let i = i0; i <= i1; i++) {
+      const x = xForBin(i), y = yFor(peakHoldDb[i]);
+      if (i === i0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = "rgba(255,255,255,0.35)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  // frequency axis labels
+  ctx.fillStyle = "rgba(190,210,230,0.85)";
+  ctx.font = `${10 * dpr}px system-ui, sans-serif`;
+  ctx.textBaseline = "bottom";
+  const divisions = (w / dpr) < 560 ? [0, 4, 8] : [0, 2, 4, 6, 8];
+  for (const div of divisions) {
+    const freq = geo.viewLo + (div / 8) * geo.viewSpan;
+    const text = (freq / 1e6).toFixed(geo.viewSpan < 200000 ? 4 : 3);
+    if (div === 0) { ctx.textAlign = "left"; ctx.fillText(text, 4, h - 4); }
+    else if (div === 8) { ctx.textAlign = "right"; ctx.fillText(text, w - 4, h - 4); }
+    else { ctx.textAlign = "center"; ctx.fillText(text, Math.round(w * div / 8), h - 4); }
+  }
+
+  // bookmark markers
+  if (bookmarks.length) {
+    for (const b of bookmarks) {
+      const x = xFor(b.freqHz);
+      if (x < 0 || x > w) continue;
+      ctx.save();
+      ctx.strokeStyle = "rgba(255,180,84,0.6)";
+      ctx.setLineDash([3 * dpr, 3 * dpr]);
+      ctx.beginPath();
+      ctx.moveTo(Math.round(x) + 0.5, 0);
+      ctx.lineTo(Math.round(x) + 0.5, h);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "rgba(255,208,138,0.95)";
+      ctx.font = `${10 * dpr}px system-ui, sans-serif`;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      const label = b.name.length > 18 ? b.name.slice(0, 17) + "…" : b.name;
+      const labelX = Math.max(2, Math.min(w - 90 * dpr, x + 3 * dpr));
+      ctx.fillText(label, labelX, 3 * dpr);
+      ctx.restore();
+    }
+  }
+
+  // passband & tune marker
+  if (status && geo.viewSpan > 0) {
+    const mode = currentMode();
+    const bw = parseInt($("bandwidth").value || (mode ? mode.bandwidthHz : 0), 10) || 1000;
+    const freq = dragFreqHz != null ? dragFreqHz : (status.frequencyHz || geo.fullCenter);
+    const cx = xFor(freq);
+    const half = (bw / geo.viewSpan) * w / 2;
+    if (cx + half >= 0 && cx - half <= w) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, w, h);
+      ctx.clip();
+      ctx.fillStyle = "rgba(103,232,168,0.10)";
+      ctx.fillRect(cx - half, 0, half * 2, h);
+      ctx.strokeStyle = "rgba(103,232,168,0.55)";
+      ctx.beginPath();
+      ctx.moveTo(cx - half, 0); ctx.lineTo(cx - half, h);
+      ctx.moveTo(cx + half, 0); ctx.lineTo(cx + half, h);
+      ctx.stroke();
+      ctx.strokeStyle = "#ff4d5e";
+      ctx.beginPath();
+      ctx.moveTo(cx + 0.5, 0); ctx.lineTo(cx + 0.5, h);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+}
+
+function pushWaterfall(data) {
+  fitCanvas(wfCanvas);
+  const w = wfCanvas.width, h = wfCanvas.height;
+  const ctx = wfCtx;
+  if (!waterfallReady || wfCanvas.width !== w) {
+    ctx.fillStyle = "#060a0e";
+    ctx.fillRect(0, 0, w, h);
+    waterfallReady = true;
+  }
+  // shift down by 1 px
+  ctx.drawImage(wfCanvas, 0, 0, w, h - 1, 0, 1, w, h - 1);
+  // build a 1-px row of average colors from the visible frequency window
+  const row = new ImageData(w, 1);
+  const bins = data.bins;
+  const n = bins.length;
+  const geo = spectrumGeometry(data);
+  for (let x = 0; x < w; x++) {
+    const b0 = binForFreq(geo, n, geo.viewLo + (x / w) * geo.viewSpan);
+    const b1 = binForFreq(geo, n, geo.viewLo + ((x + 1) / w) * geo.viewSpan);
+    let v;
+    if (b1 - b0 >= 1) {
+      v = -200;
+      const from = Math.max(0, Math.floor(b0));
+      const to = Math.min(n - 1, Math.ceil(b1));
+      for (let i = from; i <= to; i++) v = Math.max(v, bins[i]);
+    } else {
+      const bi = Math.max(0, Math.min(n - 1, (b0 + b1) / 2));
+      const a = Math.floor(bi);
+      const b = Math.min(n - 1, a + 1);
+      const frac = bi - a;
+      v = bins[a] * (1 - frac) + bins[b] * frac;
+    }
+    const [r, g, b] = colorForDb(v);
+    const p = x * 4;
+    row.data[p] = r; row.data[p + 1] = g; row.data[p + 2] = b; row.data[p + 3] = 255;
+  }
+  ctx.putImageData(row, 0, 0);
+}
+
+async function pollSpectrum() {
+  try {
+    if (status && (status.running || !!status.source)) {
+      const data = await api("/api/spectrum");
+      lastSpectrum = data;
+      syncViewForData(data);
+      const now = performance.now();
+      if (data.generation !== lastGeneration) {
+        lastGeneration = data.generation;
+        if (peakHoldDb && peakHoldDb.length !== data.bins.length) peakHoldDb = null;
+        pushWaterfall(data);
+      }
+      updatePeakHold(data.bins, now);
+      autoFitTick(data, now);
+      drawSpectrum(data);
+    } else {
+      peakHoldDb = null;
+      lastSpectrum = { bins: new Array(2048).fill(-120), sampleRate: 2880000, spanHz: 2880000, centerHz: 0 };
+      drawSpectrum(lastSpectrum);
+    }
+  } catch (e) { /* ignore transient */ }
+  pollSpectrumTimer = setTimeout(pollSpectrum, 120);
+}
+
+/* ---------- tuning by clicking / dragging spectrum & waterfall ---------- */
+function freqAtClientX(canvas, clientX) {
+  const rect = canvas.getBoundingClientRect();
+  const frac = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+  const live = status && (status.running || !!status.source);
+  if (live && lastSpectrum && lastSpectrum.bins) {
+    const geo = spectrumGeometry(lastSpectrum);
+    return Math.round(geo.viewLo + frac * geo.viewSpan);
+  }
+  let span = 2880000;
+  let center = status ? (status.centerHz || status.frequencyHz || 0) : 0;
+  if (status && status.spanHz) span = status.spanHz;
+  return Math.round(center + (frac - 0.5) * span);
+}
+async function flushTune() {
+  if (pendingTuneTimer) {
+    clearTimeout(pendingTuneTimer);
+    pendingTuneTimer = null;
+  }
+  const hz = pendingTuneHz;
+  if (hz == null) return;
+  pendingTuneHz = null;
+  lastTuneSent = performance.now();
+  try {
+    const res = await api("/api/tune", { frequency: hz });
+    if (!res.ok) setError(res.error || "Ошибка настройки");
+  } catch (e) { /* ignore */ }
+}
+function scheduleTune(hz) {
+  hz = Math.max(500000, Math.min(1766000000, hz));
+  if (status && status.wsd && status.wsd.bands) {
+    const band = status.wsd.bands.find((b) => b.index === status.wsd.currentBand);
+    if (band) hz = Math.max(band.lowHz, Math.min(band.highHz, hz));
+  }
+  dragFreqHz = hz;
+  pendingTuneHz = hz;
+  $("freqMHz").value = (hz / 1e6).toFixed(3);
+  if (status) status.frequencyHz = hz;
+  if (lastSpectrum && lastSpectrum.bins) drawSpectrum(lastSpectrum);
+  const now = performance.now();
+  if (now - lastTuneSent >= 90) {
+    flushTune();
+  } else if (!pendingTuneTimer) {
+    pendingTuneTimer = setTimeout(flushTune, 90 - (now - lastTuneSent));
+  }
+}
+function beginTuneDrag(e, canvas) {
+  if (e.button === 0 && !e.shiftKey) {
+    e.preventDefault();
+    dragTuning = true;
+    dragTuneCanvas = canvas;
+    scheduleTune(freqAtClientX(canvas, e.clientX));
+    return;
+  }
+  if (e.button === 1 || e.button === 2 || (e.button === 0 && e.shiftKey)) {
+    e.preventDefault();
+    const geo = spectrumGeometry(lastSpectrum);
+    if (geo.zoom <= 1.001) return;
+    panning = true;
+    panCanvas = canvas;
+    panStartX = e.clientX;
+    panStartOffsetHz = viewOffsetHz;
+    canvas.style.cursor = "grabbing";
+  }
+}
+function onSpectrumWheel(e) {
+  e.preventDefault();
+  if (!lastSpectrum) return;
+  const canvas = e.currentTarget;
+  const geo = spectrumGeometry(lastSpectrum);
+  const rect = canvas.getBoundingClientRect();
+  const frac = clampDb((e.clientX - rect.left) / Math.max(1, rect.width), 0, 1);
+  const anchor = geo.viewLo + frac * geo.viewSpan;
+  const factor = e.deltaY < 0 ? 1.5 : 1 / 1.5;
+  setViewZoom(viewZoom * factor, anchor);
+}
+function onCanvasMove(e) {
+  updateCursorFreq(e.currentTarget, e.clientX);
+}
+specCanvas.addEventListener("mousedown", (e) => beginTuneDrag(e, specCanvas));
+wfCanvas.addEventListener("mousedown", (e) => beginTuneDrag(e, wfCanvas));
+for (const canvas of [specCanvas, wfCanvas]) {
+  canvas.addEventListener("wheel", onSpectrumWheel, { passive: false });
+  canvas.addEventListener("mousemove", onCanvasMove);
+  canvas.addEventListener("mouseleave", () => { $("cursorFreq").textContent = "—"; });
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+}
+window.addEventListener("mousemove", (e) => {
+  if (panning && panCanvas) {
+    const rect = panCanvas.getBoundingClientRect();
+    const geo = spectrumGeometry(lastSpectrum);
+    const dx = e.clientX - panStartX;
+    const deltaHz = (dx / Math.max(1, rect.width)) * geo.viewSpan;
+    viewOffsetHz = clampDb(panStartOffsetHz - deltaHz, -geo.maxOffset, geo.maxOffset);
+    if (lastSpectrum && lastSpectrum.bins) drawSpectrum(lastSpectrum);
+    return;
+  }
+  if (!dragTuning || !dragTuneCanvas) return;
+  scheduleTune(freqAtClientX(dragTuneCanvas, e.clientX));
+});
+window.addEventListener("mouseup", () => {
+  if (panning) {
+    if (panCanvas) panCanvas.style.cursor = "";
+    panning = false;
+    panCanvas = null;
+    syncZoomControls();
+    return;
+  }
+  if (!dragTuning) return;
+  dragTuning = false;
+  dragTuneCanvas = null;
+  flushTune().then(() => {
+    resetAudioBuffer();
+    pollStatusOnce();
+    setTimeout(() => {
+      if (!dragTuning && pendingTuneHz == null) {
+        dragFreqHz = null;
+        if (lastSpectrum && lastSpectrum.bins) drawSpectrum(lastSpectrum);
+      }
+    }, 350);
+  });
+});
+
+/* ---------- status polling ---------- */
+let lastStatusError = "";
+let lastWsdBandKey = "";
+
+function updateBandSelect() {
+  const row = $("bandRow");
+  const wsd = status && status.wsd;
+  if (!wsd || !wsd.bands || !wsd.bands.length) {
+    row.style.display = "none";
+    return;
+  }
+  row.style.display = "";
+  const bandKey = `${wsd.url || ""}:${wsd.currentBand}`;
+  if (lastWsdBandKey && lastWsdBandKey !== bandKey) resetSpectrumZoom();
+  lastWsdBandKey = bandKey;
+  const sel = $("band");
+  const key = wsd.url || "";
+  if (sel.dataset.url !== key) {
+    sel.innerHTML = "";
+    for (const b of wsd.bands) {
+      const opt = document.createElement("option");
+      opt.value = b.index;
+      const low = (b.lowHz / 1e6).toFixed(3);
+      const high = (b.highHz / 1e6).toFixed(3);
+      opt.textContent = `${b.name} (${low}–${high} МГц)`;
+      sel.appendChild(opt);
+    }
+    sel.dataset.url = key;
+  }
+  sel.value = String(wsd.currentBand);
+}
+
+function updateUI() {
+  if (!status) return;
+  const running = !!status.running;
+  const active = running || !!status.source;
+  $("statusDot").classList.toggle("on", running);
+  let statusText;
+  if (running) {
+    if (status.source === "usb") statusText = "RTL-SDR USB";
+    else if (status.source === "websdr") statusText = `WebSDR ${status.host || ""}`;
+    else statusText = `RTL-TCP ${status.host}:${status.port}`;
+  } else {
+    statusText = status.source ? "поток остановлен" : "остановлено";
+  }
+  $("statusText").textContent = statusText;
+  $("btnStart").disabled = active;
+  $("btnStop").disabled = !active;
+  $("version").textContent = "Linux " + (status.version || "");
+  if (document.activeElement !== $("jitterMs")) $("jitterMs").value = status.jitterMs ?? 500;
+  const jitterOn = status.jitterEnabled !== false;
+  $("btnJitter").textContent = jitterOn ? "Джиттер: вкл" : "Джиттер: выкл";
+  $("btnJitter").classList.toggle("primary", jitterOn);
+  $("humFilter").checked = !!status.humFilter;
+  $("autoNotch").checked = !!status.autoNotch;
+  if (document.activeElement !== $("nrMode")) $("nrMode").value = String(status.nrMode ?? 0);
+  $("iqCorrection").checked = !!status.iqCorrection;
+  $("noiseBlanker").checked = !!status.noiseBlanker;
+  if (document.activeElement !== $("agcSpeed")) $("agcSpeed").value = String(status.agcSpeed ?? 1);
+  if (document.activeElement !== $("wfmDeemphasis")) $("wfmDeemphasis").value = String(status.wfmDeemphasisUs ?? 50);
+  $("wfmDcr").checked = status.wfmDcRemoval !== false;
+  if (document.activeElement !== $("ctcssSquelch")) $("ctcssSquelch").value = String(status.ctcssSquelchTenths ?? 0);
+  const ap = status.audioPlayback;
+  $("audioMetrics").textContent = (ap && ap.streams > 0)
+    ? `Буфер: ${ap.queueMs.toFixed(0)} / ${ap.targetMs.toFixed(0)} мс · темп ${ap.playbackRate.toFixed(4)} · разрывы ${ap.underruns} · сброс ${ap.droppedBytes} Б`
+    : "Буфер: —";
+  const iq = status.iq;
+  $("iqInfo").textContent = (iq && iq.running)
+    ? `IQ-поток: ${iq.endpoint} · ${(iq.sampleRate / 1e6).toFixed(2)} MSPS u8iq · центр ${(iq.centerHz / 1e6).toFixed(3)} МГц`
+    : "IQ-поток: источник не запущен";
+  updateRecordUI();
+  updateIqRecordUI();
+  maybeAutoAttachAudio();
+
+  const mode = modes.find((m) => m.id === status.mode);
+  const bw = (status.source === "websdr" && status.wsd)
+    ? status.wsd.bandwidthHz
+    : parseInt($("bandwidth").value || (mode ? mode.bandwidthHz : 0), 10);
+  const shownFreq = dragFreqHz != null ? dragFreqHz : status.frequencyHz;
+  $("freqReadout").textContent = fmtMHz(shownFreq);
+  if (status.source === "websdr" && status.wsd) {
+    $("centerReadout").textContent = `Диапазон ${status.wsd.bandName}: ${fmtMHz(status.wsd.bands ? (status.wsd.bands.find((b) => b.index === status.wsd.currentBand) || {}).centerHz || status.centerHz : status.centerHz)} ± ${fmtHz((status.wsd.spanHz || 0) / 2)}`;
+  } else {
+    $("centerReadout").textContent = `LO ${fmtMHz(status.centerHz)}  ·  offset ${status.offsetHz >= 0 ? "+" : ""}${status.offsetHz} Гц`;
+  }
+  $("modeReadout").textContent = mode ? `${mode.label} · ${fmtHz(bw)}` : "";
+  if (document.activeElement !== $("freqMHz")) {
+    $("freqMHz").value = (shownFreq / 1e6).toFixed(3);
+  }
+
+  const sig = status.signalDb;
+  const pct = Math.max(0, Math.min(100, ((sig + 110) / 90) * 100));
+  $("signalBar").style.width = pct + "%";
+  $("signalLabel").textContent = sig > -170 ? sig.toFixed(1) + " дБ" : "— дБ";
+
+  if (status.source === "websdr" && status.wsd) {
+    $("stCenter").textContent = `${status.wsd.bandName}: ${fmtMHz(status.centerHz)} ± ${fmtHz((status.wsd.spanHz || 0) / 2)}`;
+  } else {
+    $("stCenter").textContent = fmtMHz(status.centerHz) + ` (+${status.offsetHz} Гц)`;
+  }
+  $("stMode").textContent = mode ? `${mode.label} (${mode.name})` : String(status.mode);
+  $("stSignal").textContent = sig > -170 ? sig.toFixed(1) + " дБ" : "—";
+  $("stStereo").textContent = status.mode === 0 && status.source !== "websdr" ? (status.wfmStereoLocked ? "захват" : "нет захвата") : "—";
+  $("stSubtone").textContent = status.ctcssHz
+    ? `CTCSS ${Number(status.ctcssHz).toFixed(1)} Гц`
+    : (status.dcs ? "DCS" : "—");
+  $("stBlocks").textContent = `${status.bytes} / ${status.blocks}`;
+  $("stAudio").textContent = `${status.audioProduced} / ${status.audioDropped}`;
+  $("stError").textContent = status.lastError ? String(status.lastError) : "нет";
+
+  if (status.lastError && String(status.lastError) !== lastStatusError) {
+    lastStatusError = String(status.lastError);
+  }
+  // sync mode/bandwidth/band controls
+  if ($("mode").value !== String(status.mode)) {
+    $("mode").value = status.mode;
+    updateBandwidthOptions();
+  }
+  refreshModeAvailability();
+  if (status.source === "websdr" && status.wsd) {
+    const sel = $("bandwidth");
+    if (document.activeElement !== sel && parseInt(sel.value, 10) !== status.wsd.bandwidthHz) {
+      updateBandwidthOptions();
+    }
+  }
+  updateBandSelect();
+}
+
+async function pollStatus() {
+  try {
+    const data = await api("/api/status");
+    if (!profiles) {
+      profiles = data.profiles;
+      modes = profiles.modes;
+      buildModeOptions();
+      $("mode").value = data.mode || 0;
+      updateBandwidthOptions();
+    }
+    if (data.source === "websdr" && data.wsd && $("source").value !== "websdr") {
+      $("source").value = "websdr";
+      $("wsUrl").value = data.wsd.url || "";
+      updateSourceFields();
+    }
+    status = data;
+    if (!$("bandwidth").options.length) updateBandwidthOptions();
+    updateUI();
+  } catch (e) { /* ignore */ }
+  setTimeout(pollStatus, 700);
+}
+
+async function pollRds() {
+  if (!morseEnabled) {
+    try {
+      const r = await api("/api/rds");
+      const ps = (r.ps || "").trim();
+      $("rdsPs").textContent = ps || "—";
+      $("rdsText").textContent = (r.text || "").trim() || (r.flags ? "" : "нет данных RDS");
+      $("rdsPi").textContent = r.pi ? "0x" + r.pi.toString(16).toUpperCase().padStart(4, "0") : "—";
+      $("rdsPty").textContent = r.flags ? String(r.pty) : "—";
+      $("rdsGroups").textContent = String(r.groups || 0);
+    } catch (e) { /* ignore */ }
+  }
+  setTimeout(pollRds, 1000);
+}
+async function pollMorseOnce() {
+  try {
+    const m = await api("/api/morse");
+    const text = String(m.text || "");
+    $("morseText").textContent = text || "—";
+    $("morseChars").textContent = String(m.chars || 0);
+    $("morseWpm").textContent = m.wpm ? `${m.wpm} WPM` : "—";
+    if (status && status.source === "websdr") {
+      $("morseHint").textContent = "Декодер Морзе работает для RTL-TCP/USB: режим CW, тон 700 Гц.";
+    } else if (status && status.mode !== 5) {
+      $("morseHint").textContent = "Для декодирования включите режим CW (Модуляция → CW).";
+    } else {
+      $("morseHint").textContent = "Режим CW: тон 700 Гц. Текст обновляется автоматически.";
+    }
+  } catch (e) { /* ignore */ }
+}
+async function pollMorse() {
+  if (morseEnabled) await pollMorseOnce();
+  setTimeout(pollMorse, 400);
+}
+function setMorseMode(enabled) {
+  morseEnabled = !!enabled;
+  $("rdsContent").style.display = morseEnabled ? "none" : "";
+  $("morseContent").style.display = morseEnabled ? "" : "none";
+  $("infoPanelTitle").textContent = morseEnabled ? "Морзе" : "RDS";
+  $("btnMorse").classList.toggle("primary", morseEnabled);
+  if (morseEnabled) pollMorseOnce();
+}
+$("btnMorse").addEventListener("click", () => setMorseMode(!morseEnabled));
+
+/* ---------- controls ---------- */
+function updateSourceFields() {
+  const source = $("source").value;
+  $("tcpFields").style.display = source === "tcp" ? "" : "none";
+  $("usbFields").style.display = source === "usb" ? "" : "none";
+  $("websdrFields").style.display = source === "websdr" ? "" : "none";
+  refreshModeAvailability();
+  updateBandwidthOptions();
+}
+$("source").addEventListener("change", () => {
+  updateSourceFields();
+});
+
+async function startConnection() {
+  setError("");
+  const source = $("source").value;
+  if (source === "websdr" && $("mode").value === "0") {
+    $("mode").value = "1";
+    updateBandwidthOptions();
+  }
+  const frequency = Math.round(parseFloat($("freqMHz").value || "100") * 1e6);
+  const payload = { source, frequency };
+  if (source === "usb") {
+    payload.device = parseInt($("device").value || "0", 10);
+  } else if (source === "websdr") {
+    payload.url = $("wsUrl").value.trim();
+    if (!payload.url) { setError("Выберите WebSDR на карте или введите адрес"); return; }
+  } else {
+    payload.host = $("host").value.trim();
+    payload.port = parseInt($("port").value || "1234", 10);
+  }
+  // apply current mode and bandwidth before starting
+  await api("/api/mode", { mode: parseInt($("mode").value, 10) });
+  const mode = currentMode();
+  await api("/api/bandwidth", { mode: mode.id, hz: parseInt($("bandwidth").value, 10) });
+  const res = await api("/api/start", payload);
+  if (!res.ok) setError(res.error || "Не удалось запустить");
+  else {
+    attachAudio();
+    pollStatusOnce();
+  }
+}
+$("btnStart").addEventListener("click", startConnection);
+
+$("btnStop").addEventListener("click", async () => {
+  await api("/api/stop", {});
+  detachAudio();
+  pollStatusOnce();
+});
+
+async function pollStatusOnce() {
+  try { status = await api("/api/status"); updateUI(); } catch (e) {}
+}
+
+$("btnTune").addEventListener("click", async () => {
+  setError("");
+  const hz = Math.round(parseFloat($("freqMHz").value || "0") * 1e6);
+  const res = await api("/api/tune", { frequency: hz });
+  if (!res.ok) setError(res.error || "Ошибка настройки");
+  else resetAudioBuffer();
+  pollStatusOnce();
+});
+function nudgeFrequency(deltaHz) {
+  const base = pendingTuneHz != null ? pendingTuneHz : (dragFreqHz != null ? dragFreqHz : Math.round(parseFloat($("freqMHz").value || "0") * 1e6));
+  if (!Number.isFinite(base) || base <= 0) return;
+  scheduleTune(base + deltaHz);
+  clearTimeout(nudgeTimer);
+  nudgeTimer = setTimeout(() => {
+    flushTune().then(() => {
+      resetAudioBuffer();
+      pollStatusOnce();
+      setTimeout(() => {
+        if (!dragTuning && pendingTuneHz == null) {
+          dragFreqHz = null;
+          if (lastSpectrum && lastSpectrum.bins) drawSpectrum(lastSpectrum);
+        }
+      }, 300);
+    });
+  }, 140);
+}
+let nudgeTimer = null;
+function stepForEvent(e) {
+  if (e && e.shiftKey) return 1000;
+  if (e && e.altKey) return 10;
+  return 100;
+}
+$("btnFreqUp").addEventListener("click", (e) => nudgeFrequency(stepForEvent(e)));
+$("btnFreqDown").addEventListener("click", (e) => nudgeFrequency(-stepForEvent(e)));
+$("freqMHz").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") $("btnTune").click();
+  else if (e.key === "ArrowUp") { e.preventDefault(); nudgeFrequency(stepForEvent(e)); }
+  else if (e.key === "ArrowDown") { e.preventDefault(); nudgeFrequency(-stepForEvent(e)); }
+});
+document.querySelectorAll(".freq-presets button").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    $("freqMHz").value = btn.dataset.freq;
+    $("btnTune").click();
+  });
+});
+
+async function applyBookmark(b) {
+  try {
+    setError("");
+    const modeId = Number.isInteger(b.mode) ? b.mode : null;
+    if (modeId !== null) {
+      const mr = await api("/api/mode", { mode: modeId });
+      if (mr.ok) {
+        $("mode").value = String(modeId);
+        if (Number.isFinite(b.bandwidthHz) && b.bandwidthHz > 0) {
+          await api("/api/bandwidth", { mode: modeId, hz: b.bandwidthHz });
+        }
+        updateBandwidthOptions();
+        if (Number.isFinite(b.bandwidthHz) && b.bandwidthHz > 0) {
+          const sel = $("bandwidth");
+          if (![...sel.options].some((o) => parseInt(o.value, 10) === b.bandwidthHz)) {
+            const opt = document.createElement("option");
+            opt.value = String(b.bandwidthHz);
+            opt.textContent = fmtHz(b.bandwidthHz);
+            sel.appendChild(opt);
+          }
+          sel.value = String(b.bandwidthHz);
+        }
+      }
+    }
+    $("freqMHz").value = (b.freqHz / 1e6).toFixed(3);
+    const res = await api("/api/tune", { frequency: b.freqHz });
+    if (!res.ok) setError(res.error || "Ошибка настройки");
+    else resetAudioBuffer();
+  } catch (e) { setError(String(e)); }
+  pollStatusOnce();
+}
+renderBookmarks();
+$("btnBookmarkAdd").addEventListener("click", () => {
+  const hz = Math.round(parseFloat($("freqMHz").value || "0") * 1e6);
+  if (!Number.isFinite(hz) || hz < 500000 || hz > 1766000000) {
+    setError("Некорректная частота для закладки");
+    return;
+  }
+  const defaultName = (hz / 1e6).toFixed(3) + " МГц";
+  const name = prompt("Название закладки", defaultName);
+  if (name === null) return;
+  const group = prompt("Группа (необязательно)", "Общие");
+  if (group === null) return;
+  const tagsText = prompt("Метки через запятую (необязательно)", "");
+  if (tagsText === null) return;
+  const modeVal = parseInt($("mode").value, 10);
+  const bwVal = parseInt($("bandwidth").value, 10);
+  const b = normalizeBookmark({
+    id: makeBookmarkId(),
+    name: name.trim() || defaultName,
+    freqHz: hz,
+    group: group.trim() || "Общие",
+    mode: Number.isFinite(modeVal) ? modeVal : null,
+    bandwidthHz: Number.isFinite(bwVal) ? bwVal : null,
+    tags: tagsText,
+  });
+  if (!b) return;
+  bookmarks.push(b);
+  saveBookmarks();
+  renderBookmarks();
+  $("bookmark").value = b.id;
+  if (lastSpectrum && lastSpectrum.bins) drawSpectrum(lastSpectrum);
+});
+$("bookmark").addEventListener("change", () => {
+  const b = bookmarks.find((item) => item.id === $("bookmark").value);
+  if (b) applyBookmark(b);
+});
+$("btnBookmarkDelete").addEventListener("click", async () => {
+  const id = $("bookmark").value;
+  if (!id) return;
+  bookmarks = bookmarks.filter((item) => item.id !== id);
+  saveBookmarks();
+  renderBookmarks();
+  if (lastSpectrum && lastSpectrum.bins) drawSpectrum(lastSpectrum);
+});
+$("btnBookmarkExport").addEventListener("click", exportBookmarks);
+$("btnBookmarkImport").addEventListener("click", () => $("bookmarkFile").click());
+$("bookmarkFile").addEventListener("change", async () => {
+  const input = $("bookmarkFile");
+  const file = input.files && input.files[0];
+  if (!file) return;
+  try {
+    const added = importBookmarksText(await file.text(), file.name);
+    setError(added ? "" : "Импорт: новых закладок нет");
+  } catch (e) {
+    setError("Импорт закладок: " + e.message);
+  }
+  input.value = "";
+});
+
+$("mode").addEventListener("change", async () => {
+  const id = parseInt($("mode").value, 10);
+  updateBandwidthOptions();
+  await api("/api/mode", { mode: id });
+  const mode = currentMode();
+  await api("/api/bandwidth", { mode: id, hz: parseInt($("bandwidth").value, 10) });
+  pollStatusOnce();
+});
+
+$("bandwidth").addEventListener("change", async () => {
+  const mode = currentMode();
+  await api("/api/bandwidth", { mode: mode.id, hz: parseInt($("bandwidth").value, 10) });
+  pollStatusOnce();
+});
+
+$("band").addEventListener("change", async () => {
+  const index = parseInt($("band").value, 10);
+  try {
+    const res = await api("/api/band", { index });
+    if (!res.ok) setError(res.error || "Ошибка выбора диапазона");
+    else {
+      resetSpectrumZoom();
+      resetAudioBuffer();
+    }
+  } catch (e) { /* ignore */ }
+  pollStatusOnce();
+});
+
+$("gain").addEventListener("input", () => {
+  $("gainLabel").textContent = (parseInt($("gain").value, 10) / 10).toFixed(1) + " дБ";
+});
+$("gain").addEventListener("change", async () => {
+  await api("/api/gain", { gain: parseInt($("gain").value, 10) });
+  pollStatusOnce();
+});
+$("rfAgc").addEventListener("change", async () => {
+  await api("/api/gain", { rfAgc: $("rfAgc").checked });
+  pollStatusOnce();
+});
+$("audioAgc").addEventListener("change", async () => {
+  await api("/api/gain", { audioAgc: $("audioAgc").checked });
+  pollStatusOnce();
+});
+$("biasT").addEventListener("change", async () => {
+  await api("/api/gain", { biasT: $("biasT").checked });
+  pollStatusOnce();
+});
+$("squelchDb").addEventListener("input", () => {
+  $("squelchLabel").textContent = $("squelchDb").value;
+});
+$("squelch").addEventListener("change", async () => {
+  await api("/api/squelch", { enabled: $("squelch").checked, threshold: parseFloat($("squelchDb").value) });
+});
+$("squelchDb").addEventListener("change", async () => {
+  await api("/api/squelch", { enabled: $("squelch").checked, threshold: parseFloat($("squelchDb").value) });
+});
+$("stereo").addEventListener("change", async () => {
+  await api("/api/stereo", { enabled: $("stereo").checked });
+});
+async function applyAudioPost() {
+  try {
+    const res = await api("/api/audio/post", {
+      hum: $("humFilter").checked,
+      notch: $("autoNotch").checked,
+      nr: parseInt($("nrMode").value, 10),
+    });
+    if (!res.ok) setError(res.error || "Ошибка аудио-фильтра");
+  } catch (e) { setError(String(e)); }
+}
+$("humFilter").addEventListener("change", applyAudioPost);
+$("autoNotch").addEventListener("change", applyAudioPost);
+$("nrMode").addEventListener("change", applyAudioPost);
+$("iqCorrection").addEventListener("change", async () => {
+  try {
+    const res = await api("/api/iq/correction", { enabled: $("iqCorrection").checked });
+    if (!res.ok) setError(res.error || "Ошибка IQ-коррекции");
+  } catch (e) { setError(String(e)); }
+});
+$("noiseBlanker").addEventListener("change", async () => {
+  try {
+    const res = await api("/api/iq/blanker", { enabled: $("noiseBlanker").checked });
+    if (!res.ok) setError(res.error || "Ошибка noise blanker");
+  } catch (e) { setError(String(e)); }
+});
+$("agcSpeed").addEventListener("change", async () => {
+  try {
+    const res = await api("/api/gain", { agcSpeed: parseInt($("agcSpeed").value, 10) });
+    if (!res.ok) setError(res.error || "Ошибка AGC");
+  } catch (e) { setError(String(e)); }
+});
+async function applyWfmOptions() {
+  try {
+    const res = await api("/api/wfm/options", {
+      deemphasisUs: parseInt($("wfmDeemphasis").value, 10),
+      dcRemoval: $("wfmDcr").checked,
+    });
+    if (!res.ok) setError(res.error || "Ошибка WFM-опций");
+  } catch (e) { setError(String(e)); }
+}
+$("wfmDeemphasis").addEventListener("change", applyWfmOptions);
+$("wfmDcr").addEventListener("change", applyWfmOptions);
+$("ctcssSquelch").addEventListener("change", async () => {
+  try {
+    const res = await api("/api/ctcss/squelch", { tenths: parseInt($("ctcssSquelch").value, 10) });
+    if (!res.ok) setError(res.error || "Ошибка CTCSS-сквелча");
+  } catch (e) { setError(String(e)); }
+});
+$("btnLora").addEventListener("click", async () => {
+  await api("/api/lora", {
+    sf: parseInt($("loraSf").value, 10),
+    bandwidth: parseInt($("loraBw").value, 10),
+    sync: parseInt($("loraSync").value, 10),
+  });
+});
+
+/* ---------- WebSDR directory + offline map ---------- */
+let mapServers = [];
+let selectedServer = null;
+let mapData = null;
+let mapDataPromise = null;
+let mapLoading = false;
+let mapView = { lon: 10, lat: 30, zoom: 1.8 };
+let mapMarkerHits = [];
+let mapDragging = false;
+let mapMoved = false;
+let mapLast = null;
+const mapCanvas = $("mapCanvas");
+const mapCtx = mapCanvas.getContext("2d");
+const mapWrap = $("mapCanvasWrap");
+const mapTooltip = $("mapTooltip");
+
+function mercY(lat) {
+  const l = Math.max(-1.484, Math.min(1.484, lat * Math.PI / 180));
+  return Math.log(Math.tan(Math.PI / 4 + l / 2));
+}
+function invMercY(y) {
+  return (2 * Math.atan(Math.exp(y)) - Math.PI / 2) * 180 / Math.PI;
+}
+function mapProject(lon, lat, w, h) {
+  let dx = lon - mapView.lon;
+  while (dx > 180) dx -= 360;
+  while (dx < -180) dx += 360;
+  const world = 256 * Math.pow(2, mapView.zoom);
+  return {
+    x: w / 2 + dx * world / 360,
+    y: h / 2 - (mercY(lat) - mercY(mapView.lat)) * world / (2 * Math.PI),
+  };
+}
+function mapUnproject(x, y, w, h) {
+  const world = 256 * Math.pow(2, mapView.zoom);
+  const lon = mapView.lon + (x - w / 2) * 360 / world;
+  const my = mercY(mapView.lat) - (y - h / 2) * (2 * Math.PI) / world;
+  return { lon: ((lon + 540) % 360) - 180, lat: invMercY(my) };
+}
+
+async function loadMapData() {
+  if (mapData) return mapData;
+  if (!mapDataPromise) {
+    mapDataPromise = Promise.all([
+      fetch("/api/map/land.geojson").then((r) => r.json()),
+      fetch("/api/map/borders.json").then((r) => r.json()),
+      fetch("/api/map/cities.json").then((r) => r.json()),
+    ]).then(([land, borders, cities]) => {
+      cities.sort((a, b) => (b.population || 0) - (a.population || 0));
+      mapData = { land, borders, cities };
+      return mapData;
+    }).catch((e) => {
+      mapDataPromise = null;
+      throw e;
+    });
+  }
+  return mapDataPromise;
+}
+
+function drawMap() {
+  fitCanvas(mapCanvas);
+  const dpr = window.devicePixelRatio || 1;
+  const w = mapCanvas.width / dpr;
+  const h = mapCanvas.height / dpr;
+  if (w <= 1 || h <= 1) return;
+  const ctx = mapCtx;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, "#081420");
+  grad.addColorStop(1, "#0c1c2c");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  const world = 256 * Math.pow(2, mapView.zoom);
+  const vLatY = mercY(mapView.lat);
+  function addRing(ring) {
+    let prevDx = null;
+    let started = false;
+    for (const p of ring) {
+      let dx = p[0] - mapView.lon;
+      while (dx > 180) dx -= 360;
+      while (dx < -180) dx += 360;
+      const x = w / 2 + dx * world / 360;
+      const y = h / 2 - (mercY(p[1]) - vLatY) * world / (2 * Math.PI);
+      if (!started || (prevDx !== null && Math.abs(dx - prevDx) > 180)) {
+        ctx.moveTo(x, y);
+        started = true;
+      } else {
+        ctx.lineTo(x, y);
+      }
+      prevDx = dx;
+    }
+  }
+
+  if (mapData) {
+    // land
+    ctx.fillStyle = "#1a3044";
+    ctx.strokeStyle = "#2c4a63";
+    ctx.lineWidth = 0.5;
+    for (const feature of mapData.land.features || []) {
+      const geom = feature.geometry;
+      if (!geom) continue;
+      const polys = geom.type === "Polygon" ? [geom.coordinates]
+        : geom.type === "MultiPolygon" ? geom.coordinates : [];
+      for (const poly of polys) {
+        ctx.beginPath();
+        for (const ring of poly) addRing(ring);
+        ctx.closePath();
+        ctx.fill("evenodd");
+        ctx.stroke();
+      }
+    }
+    // borders
+    ctx.strokeStyle = "rgba(120,165,205,0.25)";
+    ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    for (const line of mapData.borders || []) addRing(line);
+    ctx.stroke();
+    // cities
+    const cityZoom = mapView.zoom + 0.3;
+    ctx.font = "10px system-ui, sans-serif";
+    let labels = 0;
+    for (const city of mapData.cities || []) {
+      if ((city.zoom || 0) > cityZoom) continue;
+      const pt = mapProject(city.lon, city.lat, w, h);
+      if (pt.x < 0 || pt.y < 0 || pt.x > w || pt.y > h) continue;
+      ctx.fillStyle = "rgba(150,185,215,0.55)";
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+      if (labels < 28 && (city.population || 0) > 300000) {
+        labels++;
+        ctx.fillStyle = "rgba(160,195,225,0.7)";
+        ctx.fillText(city.name, pt.x + 5, pt.y - 3);
+      }
+    }
+  }
+
+  // WebSDR markers
+  mapMarkerHits = [];
+  for (const server of mapServers) {
+    if (!isFinite(server.lon) || !isFinite(server.lat)) continue;
+    const pt = mapProject(server.lon, server.lat, w, h);
+    if (pt.x < -10 || pt.y < -10 || pt.x > w + 10 || pt.y > h + 10) continue;
+    mapMarkerHits.push({ x: pt.x, y: pt.y, server });
+    const selected = selectedServer && selectedServer.url === server.url;
+    const users = server.users || 0;
+    const radius = selected ? 7 : (4.2 + Math.min(3, Math.log10(users + 1)));
+    if (selected) {
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, radius + 4, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(103,232,168,0.7)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = selected ? "#67e8a8" : "#35b7ff";
+    ctx.globalAlpha = selected ? 1 : 0.88;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = "rgba(5,12,20,0.85)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+}
+
+function mapEventPos(e) {
+  const r = mapWrap.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+function findMarker(x, y) {
+  let best = null;
+  let bestD = 12 * 12;
+  for (const hit of mapMarkerHits) {
+    const dx = hit.x - x, dy = hit.y - y;
+    const d = dx * dx + dy * dy;
+    if (d < bestD) { bestD = d; best = hit; }
+  }
+  return best;
+}
+
+function renderServerList() {
+  const q = ($("serverSearch").value || "").trim().toLowerCase();
+  const list = $("serverList");
+  list.innerHTML = "";
+  if (!mapServers.length) {
+    list.innerHTML = '<div class="hint">Нет серверов</div>';
+    return;
+  }
+  const filtered = mapServers.filter((s) => {
+    if (!q) return true;
+    return `${s.name || ""} ${s.qth || ""} ${s.url || ""}`.toLowerCase().includes(q);
+  });
+  const frag = document.createDocumentFragment();
+  for (const s of filtered.slice(0, 400)) {
+    const div = document.createElement("div");
+    div.className = "server-item" + (selectedServer && selectedServer.url === s.url ? " selected" : "");
+    const name = document.createElement("div");
+    name.className = "name";
+    name.textContent = s.name || s.url;
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    let text = s.qth || "";
+    if (s.users != null) text += (text ? " · " : "") + `польз.: ${s.users}`;
+    if (s.bands && s.bands.length) {
+      const bands = s.bands.slice(0, 2).map((b) => `${b.lowMHz.toFixed(1)}–${b.highMHz.toFixed(1)}`).join(", ");
+      text += (text ? " · " : "") + bands + " МГц" + (s.bands.length > 2 ? "…" : "");
+    }
+    meta.textContent = text;
+    div.appendChild(name);
+    div.appendChild(meta);
+    div.addEventListener("click", () => selectServer(s));
+    div.addEventListener("dblclick", () => {
+      selectServer(s);
+      connectSelectedServer();
+    });
+    frag.appendChild(div);
+  }
+  list.appendChild(frag);
+  $("mapStatus").textContent = `Серверов: ${mapServers.length}` +
+    (filtered.length !== mapServers.length ? `, показано: ${filtered.length}` : "");
+}
+
+function selectServer(server) {
+  selectedServer = server;
+  $("source").value = "websdr";
+  updateSourceFields();
+  $("wsUrl").value = server.url;
+  let text = server.name || server.url;
+  if (server.qth) text += ` · ${server.qth}`;
+  if (server.users != null) text += ` · пользователей: ${server.users}`;
+  if (server.bands && server.bands.length) {
+    text += ` · диапазоны: ` + server.bands.slice(0, 4).map((b) => `${b.lowMHz.toFixed(2)}–${b.highMHz.toFixed(2)} МГц`).join(", ");
+  }
+  $("wsSelected").textContent = text;
+  setError("");
+  renderServerList();
+  drawMap();
+}
+
+async function loadDirectory(force = false) {
+  $("mapStatus").textContent = "Загрузка списка WebSDR…";
+  try {
+    const res = await api("/api/directory/websdr" + (force ? "?refresh=1" : ""));
+    if (!res.ok) throw new Error(res.error || "ошибка загрузки");
+    mapServers = res.servers || [];
+    renderServerList();
+    drawMap();
+  } catch (e) {
+    $("mapStatus").textContent = "Не удалось загрузить список: " + e.message;
+    if (!mapServers.length) $("serverList").innerHTML = '<div class="hint">Список недоступен</div>';
+  }
+}
+
+async function ensureMapLoaded() {
+  try { await loadMapData(); } catch (e) { /* ignore */ }
+  if (!mapServers.length && !mapLoading) {
+    mapLoading = true;
+    await loadDirectory();
+    mapLoading = false;
+  }
+  drawMap();
+}
+
+mapWrap.addEventListener("mousedown", (e) => {
+  if (e.button !== 0) return;
+  mapDragging = true;
+  mapMoved = false;
+  mapLast = mapEventPos(e);
+  mapWrap.classList.add("dragging");
+});
+window.addEventListener("mousemove", (e) => {
+  if (mapDragging) {
+    const pos = mapEventPos(e);
+    const dx = pos.x - mapLast.x, dy = pos.y - mapLast.y;
+    if (Math.abs(dx) + Math.abs(dy) > 2) mapMoved = true;
+    const world = 256 * Math.pow(2, mapView.zoom);
+    mapView.lon -= dx * 360 / world;
+    mapView.lon = ((mapView.lon + 540) % 360) - 180;
+    const my = mercY(mapView.lat) + dy * (2 * Math.PI) / world;
+    mapView.lat = Math.max(-80, Math.min(80, invMercY(my)));
+    mapLast = pos;
+    mapTooltip.style.display = "none";
+    drawMap();
+    return;
+  }
+  const rect = mapWrap.getBoundingClientRect();
+  const inside = e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom;
+  if (!inside) { mapTooltip.style.display = "none"; return; }
+  const pos = mapEventPos(e);
+  const hit = findMarker(pos.x, pos.y);
+  if (hit) {
+    mapTooltip.style.display = "block";
+    mapTooltip.style.left = (pos.x + 14) + "px";
+    mapTooltip.style.top = (pos.y + 12) + "px";
+    mapTooltip.textContent = hit.server.name + (hit.server.qth ? ` · ${hit.server.qth}` : "");
+    mapWrap.style.cursor = "pointer";
+  } else {
+    mapTooltip.style.display = "none";
+    mapWrap.style.cursor = "grab";
+  }
+});
+window.addEventListener("mouseup", () => {
+  if (mapDragging) {
+    mapDragging = false;
+    mapWrap.classList.remove("dragging");
+  }
+});
+mapWrap.addEventListener("click", (e) => {
+  if (mapMoved) { mapMoved = false; return; }
+  const pos = mapEventPos(e);
+  const hit = findMarker(pos.x, pos.y);
+  if (hit) selectServer(hit.server);
+});
+mapWrap.addEventListener("dblclick", (e) => {
+  const pos = mapEventPos(e);
+  const hit = findMarker(pos.x, pos.y);
+  if (hit) {
+    selectServer(hit.server);
+    connectSelectedServer();
+  }
+});
+mapWrap.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  const pos = mapEventPos(e);
+  const w = mapWrap.clientWidth, h = mapWrap.clientHeight;
+  const before = mapUnproject(pos.x, pos.y, w, h);
+  const delta = e.deltaY < 0 ? 0.3 : -0.3;
+  mapView.zoom = Math.max(0.8, Math.min(8, mapView.zoom + delta));
+  const world = 256 * Math.pow(2, mapView.zoom);
+  const sx = pos.x - w / 2, sy = pos.y - h / 2;
+  mapView.lon = ((before.lon - sx * 360 / world + 540) % 360) - 180;
+  mapView.lat = Math.max(-80, Math.min(80, invMercY(mercY(before.lat) + sy * (2 * Math.PI) / world)));
+  drawMap();
+}, { passive: false });
+
+$("btnRefreshServers").addEventListener("click", () => {
+  if (!mapLoading) {
+    mapLoading = true;
+    loadDirectory(true).finally(() => { mapLoading = false; });
+  }
+});
+$("btnMapReset").addEventListener("click", () => {
+  mapView = { lon: 10, lat: 30, zoom: 1.8 };
+  drawMap();
+});
+$("serverSearch").addEventListener("input", renderServerList);
+
+/* ---------- map modal ---------- */
+function openMapModal() {
+  $("mapModal").style.display = "flex";
+  ensureMapLoaded().then(() => {
+    fitCanvas(mapCanvas);
+    drawMap();
+  }).catch(() => {});
+}
+function closeMapModal() {
+  $("mapModal").style.display = "none";
+  mapTooltip.style.display = "none";
+}
+$("btnMap").addEventListener("click", openMapModal);
+$("btnMapClose").addEventListener("click", closeMapModal);
+$("mapModal").addEventListener("mousedown", (e) => {
+  if (e.target === $("mapModal")) closeMapModal();
+});
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && $("mapModal").style.display !== "none") closeMapModal();
+});
+async function connectSelectedServer() {
+  if (!$("wsUrl").value.trim()) {
+    $("mapStatus").textContent = "Выберите сервер на карте или в списке";
+    return;
+  }
+  closeMapModal();
+  if (status && status.source) {
+    await api("/api/stop", {});
+    detachAudio();
+    await pollStatusOnce();
+  }
+  await startConnection();
+}
+$("btnMapConnect").addEventListener("click", () => {
+  connectSelectedServer();
+});
+
+/* ---------- audio ---------- */
+function supportsWorkletAudio() {
+  return typeof window.AudioWorkletNode === "function" && typeof window.AudioContext === "function";
+}
+function audioWsUrl() {
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  return proto + "//" + location.host + "/api/audio.ws";
+}
+function updateWorkletMetrics() {
+  const el = $("workletMetrics");
+  if (!workletAttached || !lastWorkletStats) {
+    el.style.display = "none";
+    return;
+  }
+  el.style.display = "";
+  const s = lastWorkletStats;
+  el.textContent = `WebAudio: очередь ${s.queueMs.toFixed(0)} / ${s.targetMs.toFixed(0)} мс · темп ${s.rate.toFixed(4)} · разрывы ${s.underruns} · сброс ${s.droppedMs.toFixed(0)} мс`;
+}
+function connectAudioWs() {
+  if (audioWs && (audioWs.readyState === WebSocket.OPEN || audioWs.readyState === WebSocket.CONNECTING)) return;
+  const ws = new WebSocket(audioWsUrl());
+  ws.binaryType = "arraybuffer";
+  audioWs = ws;
+  lastAudioFrameAt = Date.now();
+  ws.onopen = () => {
+    if (ws === audioWs) lastAudioFrameAt = Date.now();
+  };
+  ws.onmessage = (event) => {
+    if (ws !== audioWs || !workletAttached || !workletNode) return;
+    if (event.data instanceof ArrayBuffer) {
+      lastAudioFrameAt = Date.now();
+      workletNode.port.postMessage(event.data, [event.data]);
+    } else if (typeof event.data === "string") {
+      try {
+        const msg = JSON.parse(event.data);
+        if (msg && msg.type === "reset") workletNode.port.postMessage({ type: "reset" });
+      } catch (e) { /* ignore */ }
+    }
+  };
+  ws.onclose = () => {
+    if (ws !== audioWs) return;
+    audioWs = null;
+    if (workletAttached && !audioPausedByUser) {
+      setTimeout(() => {
+        if (workletAttached && !audioWs && !audioPausedByUser) connectAudioWs();
+      }, 1000);
+    }
+  };
+  ws.onerror = () => { /* onclose handles state */ };
+}
+function closeAudioWs() {
+  const ws = audioWs;
+  audioWs = null;
+  if (ws) {
+    try { ws.close(); } catch (e) { /* ignore */ }
+  }
+}
+function detachWorkletAudio() {
+  closeAudioWs();
+  workletAttached = false;
+  lastWorkletStats = null;
+  lastAudioFrameAt = 0;
+  audioPausedByUser = false;
+  $("btnAudioPause").style.display = "none";
+  $("workletMetrics").style.display = "none";
+  $("audio").style.display = "";
+  if (workletNode) {
+    try { workletNode.disconnect(); } catch (e) { /* ignore */ }
+    workletNode.port.onmessage = null;
+    workletNode = null;
+  }
+  if (gainNode) {
+    try { gainNode.disconnect(); } catch (e) { /* ignore */ }
+    gainNode = null;
+  }
+  if (audioCtx) {
+    const ctx = audioCtx;
+    audioCtx = null;
+    workletModuleLoaded = false;
+    try { ctx.close().catch(() => {}); } catch (e) { /* ignore */ }
+  }
+}
+async function attachWorkletAudio() {
+  if (!audioCtx || audioCtx.state === "closed") {
+    audioCtx = new AudioContext({ sampleRate: 48000 });
+    workletModuleLoaded = false;
+  }
+  const ctx = audioCtx;
+  if (!workletModuleLoaded) {
+    await ctx.audioWorklet.addModule("/audio-worklet.js");
+    workletModuleLoaded = true;
+  }
+  if (!workletNode) {
+    gainNode = ctx.createGain();
+    gainNode.gain.value = parseInt($("audioVolume").value, 10) / 100;
+    workletNode = new AudioWorkletNode(ctx, "pcm-player", {
+      numberOfInputs: 0,
+      numberOfOutputs: 1,
+      outputChannelCount: [2],
+    });
+    workletNode.port.onmessage = (event) => {
+      lastWorkletStats = event.data;
+      updateWorkletMetrics();
+    };
+    workletNode.connect(gainNode);
+    gainNode.connect(ctx.destination);
+  }
+  workletNode.port.postMessage({ type: "target", ms: workletTargetMs });
+  audioPausedByUser = false;
+  workletAttached = true;
+  audioAttached = true;
+  $("audio").style.display = "none";
+  $("btnAudioPause").style.display = "";
+  $("btnAudioPause").textContent = ctx.state === "running" ? "Пауза" : "Продолжить";
+  connectAudioWs();
+  updateWorkletMetrics();
+  if (ctx.state === "suspended") {
+    // Never await resume() here: without a user gesture browsers may leave it
+    // pending forever, which used to block audioAttached/audioAttaching.
+    ctx.resume().then(() => {
+      if (audioCtx === ctx && workletAttached && !audioPausedByUser) {
+        $("btnAudioPause").textContent = "Пауза";
+        lastAudioFrameAt = Date.now();
+        updateWorkletMetrics();
+      }
+    }).catch(() => {});
+  }
+}
+async function attachAudio() {
+  if (audioAttaching) return;
+  audioAttaching = true;
+  try {
+    if (supportsWorkletAudio() && !window.__forceLegacyAudio) {
+      try {
+        await attachWorkletAudio();
+        return;
+      } catch (e) {
+        setError("WebAudio недоступен, переключаюсь на WAV-поток");
+        detachWorkletAudio();
+      }
+    }
+    const audio = $("audio");
+    audio.style.display = "";
+    audio.volume = parseInt($("audioVolume").value, 10) / 100;
+    $("btnAudioPause").style.display = "none";
+    audio.src = "/api/audio.wav?t=" + Date.now();
+    audioAttached = true;
+    audio.play().catch(() => { /* autoplay blocked; user can press play */ });
+  } finally {
+    audioAttaching = false;
+  }
+}
+function maybeAutoAttachAudio() {
+  if (audioAttached || audioAttaching) return;
+  if (!status || !status.running) return;
+  attachAudio();
+}
+function loadAudioVolume() {
+  let volume = 50;
+  try {
+    const saved = JSON.parse(localStorage.getItem(AUDIO_PREFS_KEY) || "{}");
+    if (Number.isFinite(Number(saved.volume))) volume = Math.max(0, Math.min(100, Math.round(Number(saved.volume))));
+  } catch (e) { /* ignore */ }
+  $("audioVolume").value = String(volume);
+  $("audioVolumeLabel").textContent = volume + "%";
+  const audio = $("audio");
+  if (audio) audio.volume = volume / 100;
+  if (gainNode) gainNode.gain.value = volume / 100;
+}
+function saveAudioVolume(volume) {
+  try { localStorage.setItem(AUDIO_PREFS_KEY, JSON.stringify({ volume })); } catch (e) { /* ignore */ }
+}
+function detachAudio() {
+  audioAttached = false;
+  detachWorkletAudio();
+  const audio = $("audio");
+  audio.pause();
+  audio.removeAttribute("src");
+  audio.load();
+}
+function resetAudioBuffer() {
+  if (!audioAttached) return;
+  if (workletAttached && workletNode) {
+    workletNode.port.postMessage({ type: "reset" });
+    return;
+  }
+  const audio = $("audio");
+  const wasPaused = audio.paused;
+  audio.pause();
+  audio.src = "/api/audio.wav?t=" + Date.now();
+  if (!wasPaused) audio.play().catch(() => {});
+}
+$("btnAudio").addEventListener("click", () => {
+  attachAudio();
+});
+$("btnAudioPause").addEventListener("click", async () => {
+  if (!audioCtx) return;
+  try {
+    if (audioCtx.state === "running") {
+      audioPausedByUser = true;
+      await audioCtx.suspend();
+      closeAudioWs();
+      $("btnAudioPause").textContent = "Продолжить";
+    } else {
+      audioPausedByUser = false;
+      await audioCtx.resume();
+      if (workletNode) workletNode.port.postMessage({ type: "reset" });
+      lastAudioFrameAt = Date.now();
+      connectAudioWs();
+      $("btnAudioPause").textContent = "Пауза";
+    }
+  } catch (e) { /* ignore */ }
+});
+$("audioVolume").addEventListener("input", () => {
+  const volume = parseInt($("audioVolume").value, 10) || 0;
+  $("audioVolumeLabel").textContent = volume + "%";
+  if (gainNode) gainNode.gain.value = volume / 100;
+  const audio = $("audio");
+  if (audio) audio.volume = volume / 100;
+  saveAudioVolume(volume);
+});
+function resumeAudioOnGesture() {
+  if (!audioAttached) return;
+  if (workletAttached && audioCtx && audioCtx.state === "suspended" && !audioPausedByUser) {
+    audioCtx.resume().then(() => {
+      $("btnAudioPause").textContent = "Пауза";
+      if (workletNode) workletNode.port.postMessage({ type: "reset" });
+      lastAudioFrameAt = Date.now();
+      connectAudioWs();
+    }).catch(() => {});
+  } else if (!workletAttached) {
+    const audio = $("audio");
+    if (audio.paused && audio.src) audio.play().catch(() => {});
+  }
+}
+document.addEventListener("pointerdown", resumeAudioOnGesture, { capture: true, passive: true });
+document.addEventListener("keydown", resumeAudioOnGesture, { capture: true, passive: true });
+// Watchdog: if the browser suspended the context or the WS stalled (e.g. after
+// a server restart), reconnect instead of staying silent.
+setInterval(() => {
+  if (!workletAttached) return;
+  if (audioCtx) {
+    $("btnAudioPause").textContent = audioCtx.state === "running" ? "Пауза" : "Продолжить";
+  }
+  if (audioCtx && audioCtx.state === "suspended" && !audioPausedByUser) {
+    audioCtx.resume().then(() => {
+      $("btnAudioPause").textContent = "Пауза";
+    }).catch(() => {});
+  }
+  const now = Date.now();
+  const ws = audioWs;
+  const stalled = !ws
+    || ws.readyState === WebSocket.CLOSED
+    || ws.readyState === WebSocket.CLOSING
+    || (ws.readyState === WebSocket.OPEN && now - lastAudioFrameAt > 4000);
+  if (stalled && !audioPausedByUser) {
+    closeAudioWs();
+    lastAudioFrameAt = now;
+    connectAudioWs();
+  }
+}, 2000);
+
+$("btnRecord").addEventListener("click", async () => {
+  setError("");
+  const active = !!(status && status.recording && status.recording.active);
+  try {
+    if (active) {
+      const res = await api("/api/record/stop", {});
+      if (res.ok) lastRecord = res;
+      else setError(res.error || "Ошибка остановки записи");
+    } else {
+      if (!audioAttached) attachAudio();
+      const res = await api("/api/record/start", {});
+      if (!res.ok) setError(res.error || "Ошибка запуска записи");
+    }
+  } catch (e) { setError(String(e)); }
+  pollStatusOnce();
+});
+
+$("btnIqRecord").addEventListener("click", async () => {
+  setError("");
+  const active = !!(status && status.iqRecording && status.iqRecording.active);
+  try {
+    if (active) {
+      const res = await api("/api/iq/record/stop", {});
+      if (res.ok) lastIqRecord = res;
+      else setError(res.error || "Ошибка остановки IQ-записи");
+    } else {
+      const parts = ($("iqRecordFormat").value || "rf64:u8").split(":");
+      const res = await api("/api/iq/record/start", { format: parts[0], sampleType: parts[1] });
+      if (!res.ok) setError(res.error || "Ошибка запуска IQ-записи");
+    }
+  } catch (e) { setError(String(e)); }
+  pollStatusOnce();
+});
+
+async function applyJitter(payload) {
+  try {
+    const res = await api("/api/jitter", payload);
+    if (!res.ok) setError(res.error || "Ошибка настройки джиттера");
+    else pollStatusOnce();
+  } catch (e) { setError(String(e)); }
+}
+$("jitterMs").addEventListener("change", () => {
+  const ms = parseInt($("jitterMs").value, 10);
+  if (Number.isFinite(ms)) applyJitter({ ms });
+});
+$("btnJitter").addEventListener("click", () => {
+  applyJitter({ enabled: !(status?.jitterEnabled !== false) });
+});
+
+function initCtcssSelect() {
+  const sel = $("ctcssSquelch");
+  sel.textContent = "";
+  const off = document.createElement("option");
+  off.value = "0";
+  off.textContent = "Выкл";
+  sel.appendChild(off);
+  for (const tenths of CTCSS_TENTHS) {
+    const opt = document.createElement("option");
+    opt.value = String(tenths);
+    opt.textContent = (tenths / 10).toFixed(1) + " Гц";
+    sel.appendChild(opt);
+  }
+}
+function updateScanUI() {
+  const btn = $("btnScan");
+  btn.textContent = scanToken ? "Остановить сканер" : "Сканировать";
+  btn.classList.toggle("danger", !!scanToken);
+}
+function renderScanHits() {
+  const box = $("scanHits");
+  box.textContent = "";
+  for (const hit of scanHits) {
+    const btn = document.createElement("button");
+    btn.className = "scan-hit";
+    btn.textContent = `${fmtMHz(hit.freqHz)} · ${hit.signalDb.toFixed(1)} дБ`;
+    btn.addEventListener("click", () => applyBookmark({ freqHz: hit.freqHz }));
+    box.appendChild(btn);
+  }
+}
+function addScanHit(hz, db) {
+  scanHits.unshift({ freqHz: hz, signalDb: db, time: Date.now() });
+  if (scanHits.length > 50) scanHits.length = 50;
+  renderScanHits();
+}
+async function runScan() {
+  if (!status || !(status.running || !!status.source)) {
+    setError("Сначала запустите приём");
+    return;
+  }
+  const startHz = Math.round(parseFloat($("scanStart").value || "0") * 1e6);
+  const endHz = Math.round(parseFloat($("scanEnd").value || "0") * 1e6);
+  const stepHz = Math.max(1000, Math.round(parseFloat($("scanStep").value || "25") * 1000));
+  const dwellMs = Math.max(50, parseInt($("scanDwell").value || "250", 10));
+  const threshold = parseFloat($("scanThreshold").value || "-60");
+  const keepGoing = $("scanContinue").checked;
+  if (!Number.isFinite(startHz) || !Number.isFinite(endHz) || endHz < startHz
+      || !Number.isFinite(threshold)) {
+    setError("Некорректные параметры сканера");
+    return;
+  }
+  if ((endHz - startHz) / stepHz > 5000) {
+    setError("Слишком много шагов сканирования (>5000)");
+    return;
+  }
+  const token = { stop: false };
+  scanToken = token;
+  updateScanUI();
+  let found = 0;
+  try {
+    for (let hz = startHz; hz <= endHz + 0.5 && !token.stop; hz += stepHz) {
+      $("scanStatus").textContent = `Сканирование: ${fmtMHz(hz)}`;
+      const res = await api("/api/tune", { frequency: Math.round(hz) });
+      if (!res.ok) { setError(res.error || "Ошибка настройки"); break; }
+      $("freqMHz").value = (hz / 1e6).toFixed(3);
+      if (status) status.frequencyHz = hz;
+      const until = performance.now() + dwellMs;
+      while (performance.now() < until && !token.stop) {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      if (token.stop) break;
+      let st;
+      try { st = await api("/api/status"); } catch (e) { continue; }
+      status = st;
+      updateUI();
+      if (Number.isFinite(st.signalDb) && st.signalDb >= threshold) {
+        addScanHit(Math.round(hz), st.signalDb);
+        found++;
+        if (!keepGoing) {
+          $("scanStatus").textContent = `Найден сигнал: ${fmtMHz(hz)} (${st.signalDb.toFixed(1)} дБ)`;
+          break;
+        }
+      }
+    }
+    if (token.stop) $("scanStatus").textContent = "Сканирование остановлено";
+    else if (!found) $("scanStatus").textContent = "Сигналов выше порога не найдено";
+    else if (keepGoing) $("scanStatus").textContent = `Готово, найдено: ${found}`;
+  } catch (e) {
+    setError(String(e));
+  }
+  if (scanToken === token) scanToken = null;
+  updateScanUI();
+  pollStatusOnce();
+}
+initCtcssSelect();
+updateScanUI();
+loadAudioVolume();
+$("btnScan").addEventListener("click", () => {
+  if (scanToken) {
+    scanToken.stop = true;
+    updateScanUI();
+  } else {
+    runScan();
+  }
+});
+
+loadDisplay();
+syncDisplayControls();
+syncZoomControls();
+$("btnZoomIn").addEventListener("click", () => setViewZoom(viewZoom * 1.5));
+$("btnZoomOut").addEventListener("click", () => setViewZoom(viewZoom / 1.5));
+$("btnZoomReset").addEventListener("click", resetSpectrumZoom);
+$("btnFit").addEventListener("click", () => {
+  display.autoFit = !display.autoFit;
+  if (display.autoFit) {
+    fitLastStart = 0;
+    fitAvg = null;
+    fitChangedAt = 0;
+    fitPending = true;
+    fitLevelsNow();
+  }
+  syncDisplayControls();
+  saveDisplay();
+  if (lastSpectrum && lastSpectrum.bins) drawSpectrum(lastSpectrum);
+});
+$("dbFloor").addEventListener("input", onDisplaySliderChange);
+$("dbCeil").addEventListener("input", onDisplaySliderChange);
+$("peakHold").addEventListener("change", () => {
+  display.peakHold = $("peakHold").checked;
+  if (!display.peakHold) peakHoldDb = null;
+  saveDisplay();
+  if (lastSpectrum && lastSpectrum.bins) drawSpectrum(lastSpectrum);
+});
+$("wfPalette").addEventListener("change", () => {
+  display.palette = $("wfPalette").value;
+  waterfallReady = false;
+  saveDisplay();
+  if (lastSpectrum && lastSpectrum.bins) drawSpectrum(lastSpectrum);
+});
+
+window.addEventListener("resize", () => {
+  fitCanvas(specCanvas);
+  fitCanvas(wfCanvas);
+  drawMap();
+});
+
+updateSourceFields();
+pollStatus();
+pollRds();
+pollMorse();
+pollSpectrum();
+</script>
+</body>
+</html>

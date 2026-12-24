@@ -1,0 +1,8 @@
+build/
+generated/
+__pycache__/
+*.pyc
+.env
+.env.*
+
+.opencode/skills/

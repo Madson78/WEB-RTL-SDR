@@ -1,0 +1,130 @@
+{
+  "rates": {
+    "iqHz": 2880000,
+    "channelHz": 240000,
+    "audioHz": 48000
+  },
+  "antiAlias": {
+    "halfBandTaps": 63,
+    "postTaps": 241,
+    "cutoffHz": 120000,
+    "passbandHz": 100000,
+    "stopbandHz": 140000,
+    "minimumStopbandDb": 70,
+    "maximumRippleDb": 0.1
+  },
+  "modes": [
+    {
+      "name": "WFM",
+      "label": "WFM",
+      "id": 0,
+      "bandwidthHz": 240000,
+      "offsetHz": 0,
+      "filterCutoffHz": 120000,
+      "inputCutoffHz": 120000,
+      "minBandwidthHz": 100000,
+      "maxBandwidthHz": 240000,
+      "bandwidthPresetsHz": [
+        100000,
+        150000,
+        180000,
+        200000,
+        240000
+      ]
+    },
+    {
+      "name": "AM",
+      "label": "AM",
+      "id": 1,
+      "bandwidthHz": 12000,
+      "offsetHz": 0,
+      "filterCutoffHz": 6000,
+      "inputCutoffHz": 6000,
+      "minBandwidthHz": 2000,
+      "maxBandwidthHz": 20000,
+      "bandwidthPresetsHz": [
+        3000,
+        4000,
+        6000,
+        9000,
+        12000,
+        16000
+      ]
+    },
+    {
+      "name": "NFM",
+      "label": "FM",
+      "id": 2,
+      "bandwidthHz": 12500,
+      "offsetHz": 0,
+      "filterCutoffHz": 6250,
+      "inputCutoffHz": 6250,
+      "minBandwidthHz": 6000,
+      "maxBandwidthHz": 25000,
+      "bandwidthPresetsHz": [
+        6250,
+        12500,
+        15000,
+        20000,
+        25000
+      ]
+    },
+    {
+      "name": "USB",
+      "label": "USB",
+      "id": 3,
+      "bandwidthHz": 2700,
+      "offsetHz": 1500,
+      "filterCutoffHz": 1350,
+      "inputCutoffHz": 5000,
+      "minBandwidthHz": 500,
+      "maxBandwidthHz": 4000,
+      "bandwidthPresetsHz": [
+        1800,
+        2200,
+        2700,
+        3000,
+        3600,
+        4000
+      ]
+    },
+    {
+      "name": "LSB",
+      "label": "LSB",
+      "id": 4,
+      "bandwidthHz": 2700,
+      "offsetHz": -1500,
+      "filterCutoffHz": 1350,
+      "inputCutoffHz": 5000,
+      "minBandwidthHz": 500,
+      "maxBandwidthHz": 4000,
+      "bandwidthPresetsHz": [
+        1800,
+        2200,
+        2700,
+        3000,
+        3600,
+        4000
+      ]
+    },
+    {
+      "name": "CW",
+      "label": "CW",
+      "id": 5,
+      "bandwidthHz": 500,
+      "offsetHz": 0,
+      "filterCutoffHz": 250,
+      "inputCutoffHz": 5000,
+      "minBandwidthHz": 100,
+      "maxBandwidthHz": 1500,
+      "bandwidthPresetsHz": [
+        100,
+        200,
+        300,
+        500,
+        800,
+        1000
+      ]
+    }
+  ]
+}
